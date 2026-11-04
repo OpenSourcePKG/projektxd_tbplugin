@@ -1,0 +1,201 @@
+{
+  "id": "projektxd.release-publish",
+  "version": "1.0.0",
+  "ruleVersion": "1.0.0",
+  "checks": [
+    {
+      "id": "release.freeze",
+      "version": "1.0.0",
+      "group": "release-publish",
+      "description": "Freeze the tested XPI into release/<version>/ with its SHA-256 and the release notes from CHANGELOG.md",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.human-review==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "bash",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/release-freeze.sh",
+            "${PROJECT_PATH}",
+            "${ADDON_VERSION}"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "release.source-archive",
+      "version": "1.0.0",
+      "group": "release-publish",
+      "description": "Source archive for ATN (project + mozilla-webext-types + pinned package-lock.json + BUILD.md)",
+      "criticality": "critical",
+      "preconditions": [
+        "release.freeze==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "bash",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/release-source.sh",
+            "${PROJECT_PATH}",
+            "${ADDON_VERSION}",
+            "${WEBEXT_TYPES_PATH}"
+          ],
+          "timeoutMs": 300000
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "release.source-rebuild",
+      "version": "1.0.0",
+      "group": "release-publish",
+      "description": "Rebuild from the source archive as an ATN reviewer would; the result must be identical to the frozen XPI",
+      "criticality": "critical",
+      "preconditions": [
+        "release.source-archive==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "bash",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/release-source-verify.sh",
+            "${PROJECT_PATH}",
+            "${ADDON_VERSION}"
+          ],
+          "timeoutMs": 900000
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "release.tag",
+      "version": "1.0.0",
+      "group": "release-publish",
+      "description": "Create the annotated tag vADDON_VERSION on the release commit (local only)",
+      "criticality": "critical",
+      "preconditions": [
+        "release.source-rebuild==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "bash",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/release-tag.sh",
+            "${PROJECT_PATH}",
+            "${ADDON_VERSION}"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "release.push",
+      "version": "1.0.0",
+      "group": "release-publish",
+      "description": "Operator pushes main and the release tag",
+      "criticality": "critical",
+      "preconditions": [
+        "release.tag==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Operator only — never confirmed by Claude] Push the release commit and its tag:\n  git -C ${PROJECT_PATH} push origin main\n  git -C ${PROJECT_PATH} push origin v${ADDON_VERSION}\nConfirm once both pushes succeeded.",
+          "prompts": {
+            "de": "[Nur durch den Operator — nie durch Claude bestätigen] Release-Commit und Tag pushen:\n  git -C ${PROJECT_PATH} push origin main\n  git -C ${PROJECT_PATH} push origin v${ADDON_VERSION}\nBestätigen, sobald beide Pushes durch sind."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "release.atn-upload",
+      "version": "1.0.0",
+      "group": "release-publish",
+      "description": "Operator uploads the frozen XPI and the source archive to ATN",
+      "criticality": "critical",
+      "preconditions": [
+        "release.push==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Operator only — never confirmed by Claude] Upload to addons.thunderbird.net (Developer Hub -> projektXD Connector -> Upload New Version):\n- XPI: ${PROJECT_PATH}/release/${ADDON_VERSION}/projektXD-${ADDON_VERSION}.xpi — first check it is the tested file: (cd ${PROJECT_PATH}/release/${ADDON_VERSION} && sha256sum -c projektXD-${ADDON_VERSION}.xpi.sha256)\n- Source code: answer \"yes\" to bundled/minified code and upload ${PROJECT_PATH}/release/${ADDON_VERSION}/projektXD-${ADDON_VERSION}-source.zip (contains BUILD.md).\n- Release notes: ${PROJECT_PATH}/release/${ADDON_VERSION}/release-notes.md (English).\n- Notes to reviewer / Whiteboard: a test account for the instance and how to reach the ticket feature.\n- Listing: make sure the description is also available in English.\nConfirm once the version is submitted for review.",
+          "prompts": {
+            "de": "[Nur durch den Operator — nie durch Claude bestätigen] Auf addons.thunderbird.net hochladen (Developer Hub -> projektXD Connector -> Neue Version hochladen):\n- XPI: ${PROJECT_PATH}/release/${ADDON_VERSION}/projektXD-${ADDON_VERSION}.xpi — vorher prüfen, dass es die getestete Datei ist: (cd ${PROJECT_PATH}/release/${ADDON_VERSION} && sha256sum -c projektXD-${ADDON_VERSION}.xpi.sha256)\n- Quellcode: die Frage nach gebündeltem/minifiziertem Code mit „Ja“ beantworten und ${PROJECT_PATH}/release/${ADDON_VERSION}/projektXD-${ADDON_VERSION}-source.zip hochladen (enthält BUILD.md).\n- Release-Notes: ${PROJECT_PATH}/release/${ADDON_VERSION}/release-notes.md (Englisch).\n- Hinweise an den Reviewer / Whiteboard: ein Testkonto für die Instanz und wie man die Ticket-Funktion erreicht.\n- Eintrag: sicherstellen, dass die Beschreibung auch auf Englisch vorhanden ist.\nBestätigen, sobald die Version zum Review eingereicht ist."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "release.atn-smoke",
+      "version": "1.0.0",
+      "group": "release-publish",
+      "description": "After ATN approval: the published version installs from ATN and works (Claude, browser automation, when the operator reports the approval)",
+      "criticality": "critical",
+      "preconditions": [
+        "release.atn-upload==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC — only after the operator reports that ATN approved the version] Start the latest-Thunderbird container (bash ${PROJECT_PATH}/.kyklos/compat-container.sh ${PROJECT_PATH} latest 8082 ${TB_LATEST_URL}), open http://127.0.0.1:8082, decline the debugger prompt, cancel the account setup. Add-ons Manager -> search \"projektXD Connector\" -> install from ATN.\nExpected: version ${ADDON_VERSION} installs from ATN without a warning; the settings page with the email-transfer card opens; with ${INSTANCE_URL} entered the spaces button opens the instance.\nEvidence: save a screenshot showing the installed version as ${EVIDENCE_DIR}/release.atn-smoke.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC — erst, wenn der Operator die ATN-Freigabe meldet] Den Container mit dem neuesten Thunderbird starten (bash ${PROJECT_PATH}/.kyklos/compat-container.sh ${PROJECT_PATH} latest 8082 ${TB_LATEST_URL}), http://127.0.0.1:8082 öffnen, die Debugger-Abfrage ablehnen, die Konteneinrichtung abbrechen. Add-ons-Verwaltung -> nach „projektXD Connector“ suchen -> von ATN installieren.\nErwartet: Version ${ADDON_VERSION} installiert sich von ATN ohne Warnung; die Einstellungsseite mit der Karte zur E-Mail-Übergabe öffnet sich; mit eingetragener ${INSTANCE_URL} öffnet der Spaces-Button die Instanz.\nBeleg: einen Screenshot mit der installierten Version als ${EVIDENCE_DIR}/release.atn-smoke.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    }
+  ]
+}

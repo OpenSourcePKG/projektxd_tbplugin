@@ -1,0 +1,34 @@
+{
+  "id": "projektxd.release-test",
+  "version": "1.1.0",
+  "name": "projektXD add-on release test",
+  "description": "Verify a projektXD Thunderbird add-on build before submitting it to ATN: code gate, build, manifest, and the manual test pass in the Thunderbird test container.",
+  "status": "published",
+  "scope": "project",
+  "targetSystems": [],
+  "technologies": [],
+  "prerequisites": [
+    "Docker test image built (docker compose build)",
+    "External volume findnow_tbplugin_thunderbirddata exists",
+    "Test account for the instance at hand",
+    "Network access to download the minimum and latest Thunderbird (first run per version)"
+  ],
+  "steps": [
+    {
+      "kind": "procedure",
+      "id": "projektxd-addon-verify",
+      "version": "1.1.0"
+    }
+  ],
+  "successCriteria": [
+    "Type-check, stoa and addons-linter clean",
+    "XPI built with a valid manifest",
+    "Agent test pass confirmed (incl. auto-login, re-auth, restart, migration, Thunderbird 140 ESR and latest)",
+    "Human review confirmed"
+  ],
+  "evidenceRequirements": [
+    "stdout",
+    "manual-confirmation"
+  ],
+  "sealed": false
+}

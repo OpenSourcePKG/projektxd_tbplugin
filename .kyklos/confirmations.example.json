@@ -1,0 +1,86 @@
+{
+  "tb.load-addon": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.load-addon.jpg"
+  },
+  "tb.unconfigured": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.unconfigured.jpg"
+  },
+  "tb.options-card": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.options-card.jpg"
+  },
+  "tb.spaces-button": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.spaces-button.jpg"
+  },
+  "tb.ticket-blocked": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.ticket-blocked.jpg"
+  },
+  "tb.autologin-grant": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.autologin-grant.jpg"
+  },
+  "tb.autologin-open": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.autologin-open.jpg"
+  },
+  "tb.reauth": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.reauth.jpg"
+  },
+  "tb.ticket-delivered": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.ticket-delivered.jpg"
+  },
+  "tb.ticket-closed-tab": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.ticket-closed-tab.jpg"
+  },
+  "tb.open-message": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.open-message.jpg"
+  },
+  "tb.login-failure": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.login-failure.jpg"
+  },
+  "tb.url-change-cancel": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.url-change-cancel.jpg"
+  },
+  "tb.url-change-confirm": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.url-change-confirm.jpg"
+  },
+  "tb.url-change-no-dialog": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.url-change-no-dialog.jpg"
+  },
+  "tb.permission-revoked": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.permission-revoked.jpg"
+  },
+  "tb.restart-session": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.restart-session.jpg"
+  },
+  "tb.migration": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.migration.jpg"
+  },
+  "tb.compat-min": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.compat-min.jpg"
+  },
+  "tb.compat-latest": {
+    "confirmedBy": "claude (browser automation)",
+    "note": "expected result observed; evidence: evidence/tb.compat-latest.jpg"
+  },
+  "tb.human-review": {
+    "confirmedBy": "operator",
+    "note": "all screenshots reviewed, expected results visible"
+  }
+}

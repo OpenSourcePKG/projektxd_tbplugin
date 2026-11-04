@@ -1,0 +1,9 @@
+{
+  "id": "projektxd-release-publish",
+  "version": "1.0.0",
+  "name": "projektXD release publication",
+  "kind": "software-delivery",
+  "description": "Freeze the tested XPI, build and verify the ATN source archive, tag, then the operator pushes and uploads; smoke test of the published version.",
+  "checklistId": "projektxd.release-publish",
+  "checklistVersion": "1.0.0"
+}

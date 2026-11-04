@@ -1,0 +1,151 @@
+{
+  "id": "projektxd.release-prepare",
+  "version": "1.0.0",
+  "ruleVersion": "1.0.0",
+  "checks": [
+    {
+      "id": "release.git-clean",
+      "version": "1.0.0",
+      "group": "release-prepare",
+      "description": "Working tree clean, on branch main (the release commit is what gets built)",
+      "criticality": "critical",
+      "preconditions": [],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "node",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/release-check.mjs",
+            "git-clean",
+            "${PROJECT_PATH}",
+            "${ADDON_VERSION}"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "release.version-consistent",
+      "version": "1.0.0",
+      "group": "release-prepare",
+      "description": "ADDON_VERSION matches package.json and assets/manifest.json",
+      "criticality": "critical",
+      "preconditions": [
+        "release.git-clean==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "node",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/release-check.mjs",
+            "version-consistent",
+            "${PROJECT_PATH}",
+            "${ADDON_VERSION}"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "release.changelog",
+      "version": "1.0.0",
+      "group": "release-prepare",
+      "description": "CHANGELOG.md has an entry section for ADDON_VERSION",
+      "criticality": "critical",
+      "preconditions": [
+        "release.version-consistent==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "node",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/release-check.mjs",
+            "changelog",
+            "${PROJECT_PATH}",
+            "${ADDON_VERSION}"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "release.tag-free",
+      "version": "1.0.0",
+      "group": "release-prepare",
+      "description": "Tag vADDON_VERSION is free (or on HEAD when resuming) and the version is higher than every existing tag",
+      "criticality": "critical",
+      "preconditions": [
+        "release.changelog==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "node",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/release-check.mjs",
+            "tag-free",
+            "${PROJECT_PATH}",
+            "${ADDON_VERSION}"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "release.tb-latest",
+      "version": "1.0.0",
+      "group": "release-prepare",
+      "description": "TB_LATEST_URL still points at the latest Thunderbird release (compatibility test is current)",
+      "criticality": "critical",
+      "preconditions": [
+        "release.tag-free==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "node",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/release-check.mjs",
+            "tb-latest",
+            "${PROJECT_PATH}",
+            "${ADDON_VERSION}",
+            "${TB_LATEST_URL}"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    }
+  ]
+}

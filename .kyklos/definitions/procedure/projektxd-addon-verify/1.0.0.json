@@ -1,0 +1,9 @@
+{
+  "id": "projektxd-addon-verify",
+  "version": "1.0.0",
+  "name": "projektXD add-on verification",
+  "kind": "software-delivery",
+  "description": "Code gate (tsc, stoa), build and manifest checks, test container, manual Thunderbird test pass.",
+  "checklistId": "projektxd.addon-verify",
+  "checklistVersion": "1.0.0"
+}

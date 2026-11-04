@@ -1,0 +1,952 @@
+{
+  "id": "projektxd.addon-verify",
+  "version": "1.1.0",
+  "ruleVersion": "1.0.0",
+  "checks": [
+    {
+      "id": "code.typecheck",
+      "version": "1.0.0",
+      "group": "code",
+      "description": "Type-check the add-on sources (tsc --noEmit)",
+      "criticality": "critical",
+      "preconditions": [],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "node",
+          "args": [
+            "${PROJECT_PATH}/node_modules/typescript/bin/tsc",
+            "--noEmit",
+            "-p",
+            "${PROJECT_PATH}/src/tsconfig.json"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "code.stoa",
+      "version": "1.0.0",
+      "group": "code",
+      "description": "stoa static analysis on src/ (gate: fails on any finding)",
+      "criticality": "critical",
+      "preconditions": [
+        "code.typecheck==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "bash",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/stoa-gate.sh",
+            "${PROJECT_PATH}/src"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "build.grunt",
+      "version": "1.0.0",
+      "group": "build",
+      "description": "Build the add-on (dist/ + built/*.xpi) with grunt",
+      "criticality": "critical",
+      "preconditions": [
+        "code.stoa==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "node",
+          "args": [
+            "${PROJECT_PATH}/node_modules/grunt/bin/grunt",
+            "--gruntfile",
+            "${PROJECT_PATH}/Gruntfile.js"
+          ],
+          "timeoutMs": 300000
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "build.manifest",
+      "version": "1.0.0",
+      "group": "build",
+      "description": "Packaged manifest: no strict_max_version, strict_min_version set, version matches package.json",
+      "criticality": "critical",
+      "preconditions": [
+        "build.grunt==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "node",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/check-manifest.mjs",
+            "${PROJECT_PATH}"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "build.xpi-checksum",
+      "version": "1.0.0",
+      "group": "build",
+      "description": "The release XPI exists; record its checksum",
+      "criticality": "critical",
+      "preconditions": [
+        "build.manifest==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "sha256sum",
+          "args": [
+            "${PROJECT_PATH}/built/projektXD-${ADDON_VERSION}.xpi"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "nonEmpty"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "build.webext-lint",
+      "version": "1.0.0",
+      "group": "build",
+      "description": "Thunderbird webext-linter on the release XPI (Thunderbird API schemas + ATN review policies): no error-severity findings",
+      "criticality": "critical",
+      "preconditions": [
+        "build.xpi-checksum==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "bash",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/webext-lint-gate.sh",
+            "${WEBEXT_LINTER_PATH}",
+            "${PROJECT_PATH}/built/projektXD-${ADDON_VERSION}.xpi",
+            "${PROJECT_PATH}/.kyklos/webext-linter-cache"
+          ],
+          "timeoutMs": 600000
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "build.addons-lint",
+      "version": "1.0.0",
+      "group": "build",
+      "description": "addons-linter (Mozilla validator, run on upload) on the release XPI: no errors",
+      "criticality": "critical",
+      "preconditions": [
+        "build.webext-lint==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "node",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/lint-gate.mjs",
+            "${PROJECT_PATH}",
+            "${PROJECT_PATH}/built/projektXD-${ADDON_VERSION}.xpi"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "env.container-up",
+      "version": "1.0.0",
+      "group": "environment",
+      "description": "Start the Thunderbird test container (docker compose up -d)",
+      "criticality": "critical",
+      "preconditions": [
+        "build.grunt==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "docker",
+          "args": [
+            "compose",
+            "-f",
+            "${PROJECT_PATH}/docker-compose.yml",
+            "up",
+            "-d"
+          ],
+          "timeoutMs": 600000
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "env.container-restart",
+      "version": "1.0.0",
+      "group": "environment",
+      "description": "Restart the container: grunt recreates dist/, which leaves the bind mount stale until a restart",
+      "criticality": "critical",
+      "preconditions": [
+        "env.container-up==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "docker",
+          "args": [
+            "compose",
+            "-f",
+            "${PROJECT_PATH}/docker-compose.yml",
+            "restart"
+          ],
+          "timeoutMs": 120000
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "env.dist-mounted",
+      "version": "1.0.0",
+      "group": "environment",
+      "description": "The fresh build is visible inside the container (/data/projektxd/manifest.json)",
+      "criticality": "critical",
+      "preconditions": [
+        "env.container-restart==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "docker",
+          "args": [
+            "exec",
+            "${CONTAINER}",
+            "test",
+            "-f",
+            "/data/projektxd/manifest.json"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "env.xpi-copied",
+      "version": "1.0.0",
+      "group": "environment",
+      "description": "Copy the release XPI into the test container (/data/projektXD.xpi) for the installed-add-on checks",
+      "criticality": "critical",
+      "preconditions": [
+        "env.dist-mounted==passed",
+        "build.xpi-checksum==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "docker",
+          "args": [
+            "cp",
+            "${PROJECT_PATH}/built/projektXD-${ADDON_VERSION}.xpi",
+            "${CONTAINER}:/data/projektXD.xpi"
+          ]
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "env.compat-min",
+      "version": "1.0.0",
+      "group": "environment",
+      "description": "Start a Thunderbird container with the minimum supported version (strict_min_version) on port 8081",
+      "criticality": "critical",
+      "preconditions": [
+        "build.grunt==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "bash",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/compat-container.sh",
+            "${PROJECT_PATH}",
+            "min",
+            "8081",
+            "${TB_MIN_URL}"
+          ],
+          "timeoutMs": 1800000
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "env.compat-latest",
+      "version": "1.0.0",
+      "group": "environment",
+      "description": "Start a Thunderbird container with the latest release (newer than the former strict_max_version) on port 8082",
+      "criticality": "critical",
+      "preconditions": [
+        "build.grunt==passed"
+      ],
+      "action": {
+        "adapter": "shell",
+        "params": {
+          "bin": "bash",
+          "args": [
+            "${PROJECT_PATH}/.kyklos/compat-container.sh",
+            "${PROJECT_PATH}",
+            "latest",
+            "8082",
+            "${TB_LATEST_URL}"
+          ],
+          "timeoutMs": 1800000
+        }
+      },
+      "successCriterion": {
+        "kind": "exitZero"
+      },
+      "expectedEvidence": [
+        "stdout"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.load-addon",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Load the fresh build as a temporary add-on (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "env.dist-mounted==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Open ${NOVNC_URL} and connect. Decline the \"incoming debugger connection\" prompt (Cancel) and skip the default-app dialog.\nAdd-ons Manager -> gear -> Debug Add-ons -> \"Load Temporary Add-on...\" -> /data/projektxd/manifest.json.\nExpected: \"projektXD Connector\" is listed under temporary extensions with a running background script and no error details.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.load-addon.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] ${NOVNC_URL} öffnen und verbinden. Die Abfrage „Eingehende Verbindung“ (externer Debugger) mit „Abbrechen“ ablehnen und den Standard-Anwendungs-Dialog mit „Integration überspringen“ schließen.\nAdd-ons-Verwaltung -> Zahnrad -> „Add-ons debuggen“ -> „Temporäres Add-on laden…“ -> /data/projektxd/manifest.json.\nErwartet: „projektXD Connector“ steht unter „Temporäre Erweiterungen“, das Hintergrundskript läuft, keine Fehlerdetails.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.load-addon.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.unconfigured",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Without a URL the buttons lead to the settings (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.load-addon==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] In the settings, clear the URL field and leave it (if the URL-change dialog appears, click \"Continue with new URL\"). Click the projektXD button in the spaces toolbar; then open a harmless email and click \"Create projektXD ticket\".\nExpected: the spaces button opens the settings page and the notification \"projektXD not configured\" appears; the ticket button shows the same notification and sends nothing.\nFinally enter ${INSTANCE_URL} in the URL field and leave it.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.unconfigured.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] In den Einstellungen das URL-Feld leeren und verlassen (erscheint der URL-Dialog, „Mit neuer URL fortfahren“ klicken). In der Spaces-Leiste auf den projektXD-Button klicken; danach eine unkritische E-Mail öffnen und auf „Als projektXD-Ticket“ klicken.\nErwartet: Der Spaces-Button öffnet die Einstellungen und die Benachrichtigung „projektXD nicht konfiguriert“ erscheint; der Ticket-Button zeigt dieselbe Benachrichtigung und sendet nichts.\nZum Schluss ${INSTANCE_URL} ins URL-Feld eintragen und das Feld verlassen.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.unconfigured.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.options-card",
+      "version": "1.1.0",
+      "group": "thunderbird-agent",
+      "description": "Settings page shows the email-transfer disclosure (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.unconfigured==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Open the add-on settings (Add-ons Manager -> projektXD Connector -> wrench).\nExpected: the \"Email transfer to projektXD\" card lists What / When / To whom / Use, \"To whom\" shows the configured host, and the consent toggle is OFF by default.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.options-card.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] Die Add-on-Einstellungen öffnen (Add-ons-Verwaltung -> projektXD Connector -> Schraubenschlüssel).\nErwartet: Die Karte „E-Mail-Übergabe an projektXD“ zeigt Was / Wann / An wen / Verwendung, bei „An wen“ steht der konfigurierte Host, und der Zustimmungs-Schalter ist standardmäßig AUS.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.options-card.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.spaces-button",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Spaces toolbar button opens the instance (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.options-card==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Make sure the URL is ${INSTANCE_URL}. Click the projektXD button in the left spaces toolbar.\nExpected: a projektXD tab opens on ${INSTANCE_URL}.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.spaces-button.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] Sicherstellen, dass die URL ${INSTANCE_URL} ist. In der linken Spaces-Leiste auf den projektXD-Button klicken.\nErwartet: Ein projektXD-Tab öffnet sich auf ${INSTANCE_URL}.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.spaces-button.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.ticket-blocked",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Ticket button sends nothing without consent (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.spaces-button==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] With the consent toggle OFF: open a harmless email and click \"Create projektXD ticket\" in the message header.\nExpected: a notification appears and the settings page opens; no email reaches projektXD.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.ticket-blocked.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] Mit AUSgeschaltetem Zustimmungs-Schalter: eine unkritische E-Mail öffnen und im Nachrichtenkopf auf „Als projektXD-Ticket“ klicken.\nErwartet: Eine Benachrichtigung erscheint und die Einstellungen öffnen sich; in projektXD kommt keine E-Mail an.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.ticket-blocked.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.autologin-grant",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Auto-login requests host access for the configured host only (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.ticket-blocked==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Claude enters the test account username; the OPERATOR types the password (Claude never enters passwords) and hands back. Then Claude switches on \"Sign in automatically\".\nExpected: Thunderbird asks for access to the configured host only; after allowing, the status turns green (\"Access granted\").\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.autologin-grant.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] Claude trägt den Benutzernamen des Testkontos ein; das Passwort tippt der OPERATOR selbst ein (Claude gibt nie Passwörter ein) und gibt zurück. Danach schaltet Claude „Automatisch anmelden“ ein.\nErwartet: Thunderbird fragt nur nach Zugriff auf den konfigurierten Host; nach „Erlauben“ wird der Status grün („Zugriff erteilt“).\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.autologin-grant.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.autologin-open",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Opening the instance signs in automatically (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.autologin-grant==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Auto-login is ON with the test account. In the projektXD tab, sign out of projektXD; close the projektXD tab. Click the projektXD button in the spaces toolbar.\nExpected: the projektXD tab opens and, after a short reload, shows the signed-in application — the login form is not left for the user to fill in.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.autologin-open.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] Auto-Login ist mit dem Testkonto EIN. Im projektXD-Tab aus projektXD abmelden; den projektXD-Tab schließen. In der Spaces-Leiste auf den projektXD-Button klicken.\nErwartet: Der projektXD-Tab öffnet sich und zeigt nach kurzem Neuladen die angemeldete Anwendung — die Login-Maske bleibt nicht zum Ausfüllen stehen.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.autologin-open.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.reauth",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Expired session is renewed silently on tab switch (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.autologin-open==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] With the projektXD tab open and signed in: sign out of projektXD in that tab (the login form appears). Switch to the mail tab and back to the projektXD tab.\nExpected: on switching back the tab reloads and is signed in again without any input.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.reauth.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] Bei offenem, angemeldetem projektXD-Tab: in diesem Tab aus projektXD abmelden (die Login-Maske erscheint). Auf den Mail-Tab und zurück auf den projektXD-Tab wechseln.\nErwartet: Beim Zurückwechseln lädt der Tab neu und ist ohne Eingabe wieder angemeldet.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.reauth.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.ticket-delivered",
+      "version": "1.1.0",
+      "group": "thunderbird-agent",
+      "description": "Ticket button delivers the email with consent (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.reauth==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Switch the consent toggle ON. Open a harmless email (it is sent to ${INSTANCE_URL}) and click \"Create projektXD ticket\".\nExpected: auto-login signs in and projektXD opens \"New ticket\" with the email attached. Close the dialog WITHOUT saving.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.ticket-delivered.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] Den Zustimmungs-Schalter EINschalten. Eine unkritische E-Mail öffnen (sie wird an ${INSTANCE_URL} gesendet) und auf „Als projektXD-Ticket“ klicken.\nErwartet: Der Auto-Login meldet an und projektXD öffnet „Neues Ticket“ mit der E-Mail als Anhang. Den Dialog OHNE Speichern schließen.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.ticket-delivered.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.ticket-closed-tab",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Ticket button works when the projektXD tab is closed (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.ticket-delivered==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Consent is ON. Close the projektXD tab. Open a harmless email (it is sent to ${INSTANCE_URL}) and click \"Create projektXD ticket\".\nExpected: the projektXD tab opens, signs in, and projektXD opens \"New ticket\" with the email attached (the email waits until the page is ready). Close the dialog WITHOUT saving.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.ticket-closed-tab.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] Zustimmung ist EIN. Den projektXD-Tab schließen. Eine unkritische E-Mail öffnen (sie wird an ${INSTANCE_URL} gesendet) und auf „Als projektXD-Ticket“ klicken.\nErwartet: Der projektXD-Tab öffnet sich, meldet an, und projektXD öffnet „Neues Ticket“ mit der E-Mail als Anhang (die E-Mail wartet, bis die Seite bereit ist). Den Dialog OHNE Speichern schließen.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.ticket-closed-tab.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.open-message",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "The page can open an email in Thunderbird (openMessage) (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.ticket-closed-tab==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] In projektXD, open an email (.eml) that is stored in projektXD — e.g. the email of an existing ticket. projektXD hands it to Thunderbird via window.projektxd_tb.openMessage().\nExpected: Thunderbird shows the email read-only in a message tab or window (no compose window). If projektXD offers no such entry point on the instance, do not confirm — report it instead.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.open-message.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] In projektXD eine dort gespeicherte E-Mail (.eml) öffnen — z. B. die E-Mail eines bestehenden Tickets. projektXD übergibt sie per window.projektxd_tb.openMessage() an Thunderbird.\nErwartet: Thunderbird zeigt die E-Mail schreibgeschützt in einem Nachrichten-Tab oder -Fenster (kein Verfassen-Fenster). Bietet projektXD auf der Instanz keinen solchen Einstieg, nicht bestätigen, sondern melden.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.open-message.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.login-failure",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Wrong credentials fail cleanly (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.open-message==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] In the settings, change the username to \"kyklos-invalid-user\" (password unchanged). In the projektXD tab, sign out. Open a harmless email and click \"Create projektXD ticket\".\nExpected: the notification \"Not signed in to projektXD\" appears, the projektXD tab stays on the login form and does NOT reload in a loop (watch it for about 15 seconds); no ticket dialog opens.\nAfterwards set the username back to ${INSTANCE_USER}.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.login-failure.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] In den Einstellungen den Benutzernamen auf „kyklos-invalid-user“ ändern (Passwort unverändert). Im projektXD-Tab abmelden. Eine unkritische E-Mail öffnen und auf „Als projektXD-Ticket“ klicken.\nErwartet: Die Benachrichtigung „Nicht bei projektXD angemeldet“ erscheint, der projektXD-Tab bleibt auf der Login-Maske und lädt NICHT in einer Schleife neu (etwa 15 Sekunden beobachten); es öffnet sich kein Ticket-Dialog.\nDanach den Benutzernamen wieder auf ${INSTANCE_USER} setzen.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.login-failure.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.url-change-cancel",
+      "version": "1.1.0",
+      "group": "thunderbird-agent",
+      "description": "Changing the URL asks first; Cancel keeps everything (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.login-failure==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] In the settings, change the URL to ${ALT_URL} and leave the field (Tab).\nExpected: a dialog shows the previous and the new URL. Click Cancel: the previous URL is restored and credentials, auto-login and consent are unchanged.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.url-change-cancel.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] In den Einstellungen die URL auf ${ALT_URL} ändern und das Feld verlassen (Tab).\nErwartet: Ein Dialog zeigt bisherige und neue URL. „Abbrechen“ klicken: Die bisherige URL steht wieder im Feld; Zugangsdaten, Auto-Login und Zustimmung sind unverändert.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.url-change-cancel.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.url-change-confirm",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Continue resets instance-bound data (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.url-change-cancel==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Change the URL to ${ALT_URL} again and click \"Continue with new URL\".\nExpected: username, password (field fully empty, no dots), auto-login and consent are reset; \"To whom\" shows the new host; the open projektXD tab moves to ${ALT_URL}.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.url-change-confirm.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] Die URL erneut auf ${ALT_URL} ändern und „Mit neuer URL fortfahren“ klicken.\nErwartet: Benutzer, Passwort (Feld ganz leer, keine Punkte), Auto-Login und Zustimmung sind zurückgesetzt; bei „An wen“ steht der neue Host; der offene projektXD-Tab wechselt auf ${ALT_URL}.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.url-change-confirm.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.url-change-no-dialog",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "No dialog when nothing instance-bound is stored (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.url-change-confirm==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Change the URL back to ${INSTANCE_URL} and leave the field.\nExpected: it is saved without a dialog and the open projektXD tab moves back to ${INSTANCE_URL}.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.url-change-no-dialog.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] Die URL zurück auf ${INSTANCE_URL} ändern und das Feld verlassen.\nErwartet: Sie wird ohne Dialog gespeichert und der offene projektXD-Tab wechselt zurück auf ${INSTANCE_URL}.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.url-change-no-dialog.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.permission-revoked",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Host access of the previous instance was revoked (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.url-change-no-dialog==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Look at the access status under the URL field.\nExpected: \"Access required – activate now\", although access had been granted before the URL change.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.permission-revoked.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] Den Zugriffsstatus unter dem URL-Feld ansehen.\nErwartet: „Zugriff fehlt – jetzt aktivieren“, obwohl der Zugriff vor der URL-Änderung erteilt war.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.permission-revoked.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.restart-session",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Installed add-on: settings survive a restart and a restored tab signs in on startup (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.permission-revoked==passed",
+        "env.xpi-copied==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Claude restarts Thunderbird (docker compose -f ${PROJECT_PATH}/docker-compose.yml restart; the temporary add-on is gone afterwards) and declines the debugger prompt. Add-ons Manager -> gear -> \"Install Add-on From File...\" -> /data/projektXD.xpi, allow the requested permissions.\nSet up: URL ${INSTANCE_URL}, username ${INSTANCE_USER}, the OPERATOR types the password, auto-login ON (allow access), consent ON. Open the projektXD tab via the spaces button, then sign out of projektXD in that tab and leave it as the active tab. Restart Thunderbird again the same way.\nExpected: after the restart all settings are still set (password field shows dots) and the restored projektXD tab is signed in without any click.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.restart-session.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] Claude startet Thunderbird neu (docker compose -f ${PROJECT_PATH}/docker-compose.yml restart; das temporäre Add-on ist danach weg) und lehnt die Debugger-Abfrage ab. Add-ons-Verwaltung -> Zahnrad -> „Add-on aus Datei installieren…“ -> /data/projektXD.xpi, die angefragten Berechtigungen erlauben.\nEinrichten: URL ${INSTANCE_URL}, Benutzer ${INSTANCE_USER}, das Passwort tippt der OPERATOR, Auto-Login EIN (Zugriff erlauben), Zustimmung EIN. Den projektXD-Tab über den Spaces-Button öffnen, dann in diesem Tab aus projektXD abmelden und ihn als aktiven Tab lassen. Thunderbird erneut auf dieselbe Weise neu starten.\nErwartet: Nach dem Neustart sind alle Einstellungen noch gesetzt (Passwortfeld zeigt Punkte) und der wiederhergestellte projektXD-Tab ist ohne Klick angemeldet.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.restart-session.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.migration",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Upgrade from a version without the consent setting: consent is off, the rest is kept (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.restart-session==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Simulate the stored settings of a pre-consent version (2.3.3 and older had no \"emailTransfer\" key): about:debugging -> This Thunderbird -> projektXD Connector -> Inspect -> Console, run\n  const {projektxd} = await browser.storage.local.get(\"projektxd\"); delete projektxd.emailTransfer; await browser.storage.local.set({projektxd});\n(this copies the stored values without displaying them). Reopen the settings page, then open a harmless email and click \"Create projektXD ticket\".\nExpected: the consent toggle is OFF; URL, username, password (dots) and auto-login are unchanged; the ticket button is blocked with \"Email transfer not enabled\".\nAfterwards remove the installed add-on (Add-ons Manager -> projektXD Connector -> Remove) so the next run starts from the temporary add-on.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.migration.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] Die gespeicherten Einstellungen einer Version ohne Zustimmung nachstellen (2.3.3 und älter hatten keinen Schlüssel „emailTransfer“): about:debugging -> Dieser Thunderbird -> projektXD Connector -> Untersuchen -> Konsole, ausführen:\n  const {projektxd} = await browser.storage.local.get(\"projektxd\"); delete projektxd.emailTransfer; await browser.storage.local.set({projektxd});\n(das kopiert die gespeicherten Werte, ohne sie anzuzeigen). Die Einstellungen neu öffnen, dann eine unkritische E-Mail öffnen und auf „Als projektXD-Ticket“ klicken.\nErwartet: Der Zustimmungs-Schalter ist AUS; URL, Benutzer, Passwort (Punkte) und Auto-Login sind unverändert; der Ticket-Button wird mit „E-Mail-Übergabe nicht aktiviert“ blockiert.\nDanach das installierte Add-on entfernen (Add-ons-Verwaltung -> projektXD Connector -> Entfernen), damit der nächste Lauf wieder mit dem temporären Add-on startet.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.migration.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.compat-min",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Add-on works on the minimum supported Thunderbird (140 ESR) (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.migration==passed",
+        "env.compat-min==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Open http://127.0.0.1:8081 (fresh profile, Thunderbird from TB_MIN_URL), decline the debugger prompt, cancel the account setup. Load /data/projektxd/manifest.json as a temporary add-on, open its settings, enter ${INSTANCE_URL}, then click the projektXD button in the spaces toolbar.\nExpected: the add-on loads without error details, the settings page with the email-transfer card renders, and the spaces button opens ${INSTANCE_URL}. The Thunderbird version is visible (Help -> About) in the screenshot or note.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.compat-min.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] http://127.0.0.1:8081 öffnen (frisches Profil, Thunderbird aus TB_MIN_URL), die Debugger-Abfrage ablehnen, die Konteneinrichtung abbrechen. /data/projektxd/manifest.json als temporäres Add-on laden, die Einstellungen öffnen, ${INSTANCE_URL} eintragen, dann in der Spaces-Leiste auf den projektXD-Button klicken.\nErwartet: Das Add-on lädt ohne Fehlerdetails, die Einstellungsseite mit der Karte zur E-Mail-Übergabe wird angezeigt und der Spaces-Button öffnet ${INSTANCE_URL}. Die Thunderbird-Version (Hilfe -> Über) steht im Screenshot oder in der Notiz.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.compat-min.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.compat-latest",
+      "version": "1.0.0",
+      "group": "thunderbird-agent",
+      "description": "Add-on works on the latest Thunderbird release (newer than 153) (Claude, browser automation)",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.compat-min==passed",
+        "env.compat-latest==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Executed by Claude via browser automation over noVNC] Open http://127.0.0.1:8082 (fresh profile, Thunderbird from TB_LATEST_URL), decline the debugger prompt, cancel the account setup. Load /data/projektxd/manifest.json as a temporary add-on, open its settings, enter ${INSTANCE_URL}, then click the projektXD button in the spaces toolbar.\nExpected: the add-on loads without error details (no \"not compatible\" message), the settings page with the email-transfer card renders, and the spaces button opens ${INSTANCE_URL}. The Thunderbird version is visible (Help -> About) in the screenshot or note.\nEvidence: save a screenshot showing the expected result as ${EVIDENCE_DIR}/tb.compat-latest.jpg and reference it in the confirmation note.",
+          "prompts": {
+            "de": "[Ausführung durch Claude per Browser-Automatisierung über noVNC] http://127.0.0.1:8082 öffnen (frisches Profil, Thunderbird aus TB_LATEST_URL), die Debugger-Abfrage ablehnen, die Konteneinrichtung abbrechen. /data/projektxd/manifest.json als temporäres Add-on laden, die Einstellungen öffnen, ${INSTANCE_URL} eintragen, dann in der Spaces-Leiste auf den projektXD-Button klicken.\nErwartet: Das Add-on lädt ohne Fehlerdetails (keine Meldung „nicht kompatibel“), die Einstellungsseite mit der Karte zur E-Mail-Übergabe wird angezeigt und der Spaces-Button öffnet ${INSTANCE_URL}. Die Thunderbird-Version (Hilfe -> Über) steht im Screenshot oder in der Notiz.\nBeleg: einen Screenshot, der das erwartete Ergebnis zeigt, als ${EVIDENCE_DIR}/tb.compat-latest.jpg speichern und in der Bestätigungsnotiz nennen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation",
+        "screenshot"
+      ],
+      "onFailure": "block"
+    },
+    {
+      "id": "tb.human-review",
+      "version": "1.1.0",
+      "group": "review",
+      "description": "Human review of the agent test pass: evidence checked, release of the test pass approved",
+      "criticality": "critical",
+      "preconditions": [
+        "tb.compat-latest==passed"
+      ],
+      "action": {
+        "adapter": "manual",
+        "params": {
+          "prompt": "[Operator only — never confirmed by Claude] Review the agent test pass: open every screenshot in ${EVIDENCE_DIR} (one per tb.* check) and the confirmation notes of the tb.* checks.\nConfirm only if each screenshot shows the expected result of its check. If anything is missing or wrong, answer no and have the step redone.",
+          "prompts": {
+            "de": "[Nur durch den Operator — nie durch Claude bestätigen] Den Agenten-Testlauf prüfen: jeden Screenshot in ${EVIDENCE_DIR} (einer pro tb.*-Check) und die Bestätigungsnotizen der tb.*-Checks ansehen.\nNur bestätigen, wenn jeder Screenshot das erwartete Ergebnis seines Checks zeigt. Fehlt etwas oder stimmt etwas nicht, mit nein antworten und den Schritt wiederholen lassen."
+          }
+        }
+      },
+      "successCriterion": {
+        "kind": "manualConfirm"
+      },
+      "expectedEvidence": [
+        "manual-confirmation"
+      ],
+      "onFailure": "block"
+    }
+  ]
+}

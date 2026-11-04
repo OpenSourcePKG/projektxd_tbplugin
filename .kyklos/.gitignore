@@ -1,0 +1,10 @@
+# Kyklos runtime output and machine-local values — keep the authored definitions, ignore the rest.
+records/
+.env
+
+# run-specific operator confirmations
+confirmations.json
+
+# screenshots of the agent test pass (run-specific)
+evidence/
+webext-linter-cache/

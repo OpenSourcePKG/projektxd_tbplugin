@@ -1,0 +1,35 @@
+{
+  "project": {
+    "id": "proj-projektxd-tbplugin",
+    "name": "projektxd_tbplugin",
+    "repoUrl": "https://github.com/OpenSourcePKG/projektxd_tbplugin",
+    "stack": [
+      "typescript",
+      "thunderbird",
+      "webextension"
+    ],
+    "tags": [
+      "thunderbird-addon"
+    ],
+    "policyRefs": []
+  },
+  "target": {
+    "id": "thunderbird-test-container",
+    "os": "docker",
+    "technologies": [
+      "docker",
+      "thunderbird"
+    ]
+  },
+  "root": {
+    "kind": "playbook",
+    "id": "projektxd.release",
+    "version": "1.0.0"
+  },
+  "allowlist": [
+    "node",
+    "bash",
+    "docker",
+    "sha256sum"
+  ]
+}
