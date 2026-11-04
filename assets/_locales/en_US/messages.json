@@ -42,7 +42,7 @@
     "message": "Sign in automatically"
   },
   "optionsAutoLoginHelp": {
-    "message": "Use the stored credentials when opening the tab."
+    "message": "Use the stored credentials when opening the tab. Username and password are stored locally in Thunderbird and are sent only to your configured projektXD instance, solely to sign in."
   },
   "optionsSaved": {
     "message": "Saved"
@@ -88,5 +88,68 @@
   },
   "notifyLoginRequiredBody": {
     "message": "Please sign in to projektXD and try again."
+  },
+  "optionsSectionEmailTransfer": {
+    "message": "Email transfer to projektXD"
+  },
+  "optionsSectionEmailTransferHelp": {
+    "message": "Needed for the “Create projektXD ticket” button in an opened email. Off by default."
+  },
+  "optionsEmailTransferWhatLabel": {
+    "message": "What"
+  },
+  "optionsEmailTransferWhat": {
+    "message": "The complete displayed email as raw data (all headers, text and attachments), plus its subject, sender, date and message ID."
+  },
+  "optionsEmailTransferWhenLabel": {
+    "message": "When"
+  },
+  "optionsEmailTransferWhen": {
+    "message": "Only when you click the “Create projektXD ticket” button in an opened email, and only that one email. Nothing is sent in the background; the add-on collects no telemetry."
+  },
+  "optionsEmailTransferToLabel": {
+    "message": "To whom"
+  },
+  "optionsEmailTransferTo": {
+    "message": "Only to your configured projektXD instance:"
+  },
+  "optionsEmailTransferNoHost": {
+    "message": "(no URL configured yet)"
+  },
+  "optionsEmailTransferUseLabel": {
+    "message": "Use"
+  },
+  "optionsEmailTransferUse": {
+    "message": "projektXD uses the email to create a ticket. Storage and processing there are governed by the operator of your projektXD instance."
+  },
+  "optionsEmailTransfer": {
+    "message": "Allow sending emails to projektXD"
+  },
+  "optionsEmailTransferHelp": {
+    "message": "I agree that the email described above is sent to my projektXD instance when I click the ticket button. You can withdraw this consent at any time."
+  },
+  "dialogUrlChangeTitle": {
+    "message": "Change projektXD URL?"
+  },
+  "dialogUrlChangeBody": {
+    "message": "The stored username, password, automatic sign-in and your consent to the email transfer belong to the previous instance. They will be reset, and access to the previous address will be revoked. You will need to enter or grant them again for the new instance."
+  },
+  "dialogUrlChangeOld": {
+    "message": "Previous"
+  },
+  "dialogUrlChangeNew": {
+    "message": "New"
+  },
+  "dialogUrlChangeCancel": {
+    "message": "Cancel"
+  },
+  "dialogUrlChangeConfirm": {
+    "message": "Continue with new URL"
+  },
+  "notifyEmailTransferDisabledTitle": {
+    "message": "Email transfer not enabled"
+  },
+  "notifyEmailTransferDisabledBody": {
+    "message": "To create a ticket from an email, allow the email transfer in the projektXD settings first."
   }
 }

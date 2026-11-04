@@ -21,7 +21,7 @@
     "message": "Anmeldedaten"
   },
   "optionsSectionCredentialsHelp": {
-    "message": "Werden lokal verschlüsselt im Profil gespeichert."
+    "message": "Werden lokal im Profil gespeichert."
   },
   "optionsURL": {
     "message": "URL"
@@ -42,7 +42,7 @@
     "message": "Automatisch anmelden"
   },
   "optionsAutoLoginHelp": {
-    "message": "Beim Öffnen direkt mit den hinterlegten Daten einloggen."
+    "message": "Beim Öffnen direkt mit den hinterlegten Daten einloggen. Benutzername und Passwort werden lokal in Thunderbird gespeichert und ausschließlich zur Anmeldung an die konfigurierte projektXD-Instanz gesendet."
   },
   "optionsSaved": {
     "message": "Gespeichert"
@@ -88,5 +88,68 @@
   },
   "notifyLoginRequiredBody": {
     "message": "Bitte in projektXD anmelden und es erneut versuchen."
+  },
+  "optionsSectionEmailTransfer": {
+    "message": "E-Mail-Übergabe an projektXD"
+  },
+  "optionsSectionEmailTransferHelp": {
+    "message": "Wird für den Button „Als projektXD-Ticket“ in einer geöffneten E-Mail benötigt. Standardmäßig aus."
+  },
+  "optionsEmailTransferWhatLabel": {
+    "message": "Was"
+  },
+  "optionsEmailTransferWhat": {
+    "message": "Die vollständige angezeigte E-Mail als Rohdaten (alle Kopfzeilen, Text und Anhänge) sowie Betreff, Absender, Datum und Message-ID."
+  },
+  "optionsEmailTransferWhenLabel": {
+    "message": "Wann"
+  },
+  "optionsEmailTransferWhen": {
+    "message": "Nur beim Klick auf „Als projektXD-Ticket“ in einer geöffneten E-Mail, und nur diese eine E-Mail. Im Hintergrund wird nichts gesendet; das Add-on erhebt keine Telemetrie."
+  },
+  "optionsEmailTransferToLabel": {
+    "message": "An wen"
+  },
+  "optionsEmailTransferTo": {
+    "message": "Ausschließlich an die konfigurierte projektXD-Instanz:"
+  },
+  "optionsEmailTransferNoHost": {
+    "message": "(noch keine URL eingetragen)"
+  },
+  "optionsEmailTransferUseLabel": {
+    "message": "Verwendung"
+  },
+  "optionsEmailTransferUse": {
+    "message": "projektXD legt aus der E-Mail ein Ticket an. Speicherung und Verarbeitung dort liegen beim Betreiber der projektXD-Instanz."
+  },
+  "optionsEmailTransfer": {
+    "message": "E-Mails an projektXD senden erlauben"
+  },
+  "optionsEmailTransferHelp": {
+    "message": "Zustimmung, dass die oben beschriebene E-Mail beim Klick auf den Ticket-Button an die projektXD-Instanz gesendet wird. Jederzeit widerrufbar."
+  },
+  "dialogUrlChangeTitle": {
+    "message": "projektXD-URL ändern?"
+  },
+  "dialogUrlChangeBody": {
+    "message": "Gespeicherter Benutzername, Passwort, automatische Anmeldung und die Zustimmung zur E-Mail-Übergabe gehören zur bisherigen Instanz. Sie werden zurückgesetzt und der Zugriff auf die bisherige Adresse wird entzogen. Für die neue Instanz müssen sie neu eingegeben bzw. erteilt werden."
+  },
+  "dialogUrlChangeOld": {
+    "message": "Bisher"
+  },
+  "dialogUrlChangeNew": {
+    "message": "Neu"
+  },
+  "dialogUrlChangeCancel": {
+    "message": "Abbrechen"
+  },
+  "dialogUrlChangeConfirm": {
+    "message": "Mit neuer URL fortfahren"
+  },
+  "notifyEmailTransferDisabledTitle": {
+    "message": "E-Mail-Übergabe nicht aktiviert"
+  },
+  "notifyEmailTransferDisabledBody": {
+    "message": "Um aus einer E-Mail ein Ticket anzulegen, bitte zuerst die E-Mail-Übergabe in den projektXD-Einstellungen erlauben."
   }
 }

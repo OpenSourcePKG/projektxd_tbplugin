@@ -1,4 +1,5 @@
 import {Settings} from '../../inc/Settings';
+import {ProjektXDOptions} from '../../inc/Types/projektXDOptions';
 import {Toast} from '../../inc/Utils/Toast';
 import {Translation} from '../../inc/Utils/Translation';
 import {ThunderbirdBrowser} from 'mozilla-webext-types';
@@ -37,6 +38,36 @@ function isValidProjektXDUrl(url: string): boolean {
         return false;
     }
 }
+
+/**
+ * Normalize a URL for change detection: trimmed, without trailing slashes, so
+ * "https://x/projekte" and "https://x/projekte/" count as the same instance.
+ *
+ * @param {string} url
+ * @returns {string}
+ */
+function normalizeUrl(url: string): string {
+    return url.trim().replace(/\/+$/u, '');
+}
+
+/**
+ * Whether the stored options hold instance-bound data (credentials, auto-login
+ * or email-transfer consent) that must be reset when the instance URL changes.
+ *
+ * @param {ProjektXDOptions} options
+ * @returns {boolean}
+ */
+function hasInstanceBoundData(options: ProjektXDOptions): boolean {
+    return options.username !== '' ||
+        options.password !== '' ||
+        options.autologin === true ||
+        options.emailTransfer === true;
+}
+
+/**
+ * Result of trying to take over the URL typed into the URL field.
+ */
+type UrlCommitResult = 'unchanged' | 'committed' | 'invalid' | 'needsConfirm';
 
 /**
  * Options UI Object.
@@ -109,21 +140,50 @@ export class Options {
 
         // inputs ------------------------------------------------------------------------------------------------------
 
-        const inputUrl = Options.getElm('url', onChange);
+        // The URL field has its own handler (below): a changed URL may need the
+        // user's confirmation before it is saved, so it must not use onChange.
+        const inputUrl = Options.getElm('url');
         const inputUsername = Options.getElm('username', onChange);
         const inputPassword = Options.getElm('password', onChange);
         // Auto-Login gets its own handler (below): turning it on also requests
         // the host permission, so the separate "Activate" button is not needed.
         const inputAutoLogin = Options.getElm('autologin');
+        const inputEmailTransfer = Options.getElm('emailTransfer', onChange);
 
-        inputUrl.value = options.url;
-        inputUsername.value = options.username;
+        const fillInputs = (): void => {
+            inputUrl.value = options.url;
+            inputUsername.value = options.username;
+            inputPassword.value = '';
+            // The password is never read back into the field; the placeholder
+            // only signals that one is stored (and disappears after a reset).
+            inputPassword.placeholder = options.password ? '••••••••' : '';
+            inputAutoLogin.checked = options.autologin === true;
+            inputEmailTransfer.checked = options.emailTransfer === true;
+        };
 
-        if (options.password) {
-            inputPassword.placeholder = '••••••••';
-        }
+        fillInputs();
 
-        inputAutoLogin.checked = options.autologin === true;
+        // email-transfer disclosure: show the host the email would be sent to ----------------------------------------
+
+        const hostLabel = document.getElementById('email-transfer-host');
+
+        const refreshHostLabel = (): void => {
+            if (!hostLabel) {
+                return;
+            }
+
+            let host = '';
+
+            try {
+                host = options.url ? new URL(options.url).host : '';
+            } catch (_e) {
+                host = '';
+            }
+
+            hostLabel.textContent = host || browser.i18n.getMessage('optionsEmailTransferNoHost');
+        };
+
+        refreshHostLabel();
 
         // show/hide password ------------------------------------------------------------------------------------------
 
@@ -144,7 +204,7 @@ export class Options {
         const statusMissing = document.querySelector('#permission-status [data-status="missing"]') as HTMLElement | null;
 
         const refreshStatus = async(): Promise<void> => {
-            const pattern = hostPattern(inputUrl.value.trim());
+            const pattern = hostPattern(options.url);
             let granted = false;
 
             if (pattern) {
@@ -162,25 +222,200 @@ export class Options {
                 statusMissing.hidden = granted;
             }
             if (grantBtn) {
-                // Button bleibt sichtbar, damit der Nutzer die Berechtigung jederzeit
-                // neu anfordern kann (z. B. nach versehentlichem Entzug).
+                // The button stays visible so the user can re-request access at
+                // any time (e.g. after revoking it by accident).
                 grantBtn.classList.toggle('btn-secondary', granted);
                 grantBtn.classList.toggle('btn-primary', !granted);
             }
         };
 
+        void refreshStatus();
+
+        // save --------------------------------------------------------------------------------------------------------
+        // Saves everything except the URL: the URL is only taken over through
+        // commitUrl()/the confirmation dialog, so a new URL can never be stored
+        // together with the previous instance's credentials or consent.
+        onSave = async(): Promise<void> => {
+            options.username = inputUsername.value;
+
+            if (inputPassword.value !== '') {
+                options.password = inputPassword.value;
+                inputPassword.placeholder = '••••••••';
+            }
+
+            options.autologin = inputAutoLogin.checked;
+            options.emailTransfer = inputEmailTransfer.checked;
+
+            await new Settings().set(options);
+
+            flashSaved();
+        };
+
+        // URL change --------------------------------------------------------------------------------------------------
+
+        const showInvalidUrl = (): void => {
+            Toast.show({
+                type: 'error',
+                title: browser.i18n.getMessage('toastInvalidUrlTitle'),
+                message: browser.i18n.getMessage('toastInvalidUrlBody')
+            });
+        };
+
+        /**
+         * Try to take over the URL typed into the field. Synchronous on purpose:
+         * the "Activate" button and the auto-login toggle call this right before
+         * permissions.request(), which must not be preceded by any await.
+         */
+        const commitUrl = (): UrlCommitResult => {
+            const newUrl = inputUrl.value.trim();
+
+            if (normalizeUrl(newUrl) === normalizeUrl(options.url)) {
+                return 'unchanged';
+            }
+
+            if (!isValidProjektXDUrl(newUrl)) {
+                showInvalidUrl();
+                return 'invalid';
+            }
+
+            if (options.url !== '' && hasInstanceBoundData(options)) {
+                return 'needsConfirm';
+            }
+
+            options.url = newUrl;
+            return 'committed';
+        };
+
+        const afterUrlCommitted = async(): Promise<void> => {
+            await new Settings().set(options);
+            flashSaved();
+            refreshHostLabel();
+            await refreshStatus();
+        };
+
+        // confirmation dialog -----------------------------------------------------------------------------------------
+
+        const dialog = document.getElementById('url-change-dialog') as HTMLDialogElement | null;
+        const dialogOld = document.getElementById('url-change-old');
+        const dialogNew = document.getElementById('url-change-new');
+        const dialogCancel = document.getElementById('url-change-cancel');
+        const dialogConfirm = document.getElementById('url-change-confirm');
+
+        const cancelUrlChange = (): void => {
+            inputUrl.value = options.url;
+        };
+
+        const confirmUrlChange = async(newUrl: string): Promise<void> => {
+            const oldPattern = hostPattern(options.url);
+
+            options.url = newUrl;
+            options.username = '';
+            options.password = '';
+            options.autologin = false;
+            options.emailTransfer = false;
+
+            fillInputs();
+            await afterUrlCommitted();
+
+            // Access to the previous instance is no longer needed — revoke it.
+            if (oldPattern) {
+                try {
+                    await browser.permissions.remove({origins: [oldPattern]});
+                } catch (e) {
+                    console.error('projektXD::Options: permissions.remove failed', e);
+                }
+
+                await refreshStatus();
+            }
+        };
+
+        const openUrlChangeDialog = (): void => {
+            const newUrl = inputUrl.value.trim();
+
+            if (!dialog) {
+                // Without the dialog we cannot ask — keep the old URL (safe side).
+                cancelUrlChange();
+                return;
+            }
+
+            if (dialog.open) {
+                return;
+            }
+
+            if (dialogOld) {
+                dialogOld.textContent = options.url;
+            }
+            if (dialogNew) {
+                dialogNew.textContent = newUrl;
+            }
+
+            dialog.dataset.newUrl = newUrl;
+            dialog.showModal();
+        };
+
+        if (dialog) {
+            dialogCancel?.addEventListener('click', () => {
+                dialog.close('cancel');
+            });
+
+            dialogConfirm?.addEventListener('click', () => {
+                dialog.close('confirm');
+            });
+
+            // Fires for both buttons and for Esc (returnValue stays '' then).
+            dialog.addEventListener('close', () => {
+                const newUrl = dialog.dataset.newUrl ?? '';
+                delete dialog.dataset.newUrl;
+
+                if (dialog.returnValue === 'confirm' && newUrl !== '') {
+                    void confirmUrlChange(newUrl);
+                } else {
+                    cancelUrlChange();
+                }
+
+                dialog.returnValue = '';
+            });
+        }
+
+        inputUrl.addEventListener('change', () => {
+            switch (commitUrl()) {
+                case 'committed':
+                    void afterUrlCommitted();
+                    break;
+
+                case 'needsConfirm':
+                    openUrlChangeDialog();
+                    break;
+
+                default:
+                    break;
+            }
+        });
+
+        // activate button ---------------------------------------------------------------------------------------------
+
         if (grantBtn) {
             grantBtn.addEventListener('click', () => {
-                // permissions.request MUSS synchron im User-Gesture-Handler aufgerufen werden —
-                // jedes vorhergehende await bricht den Gesture-Kontext und Thunderbird lehnt ab.
-                const pattern = hostPattern(inputUrl.value.trim());
+                // permissions.request MUST run synchronously in the user-gesture
+                // handler — any preceding await breaks the gesture context and
+                // Thunderbird rejects the request.
+                const result = commitUrl();
+
+                if (result === 'invalid') {
+                    return;
+                }
+
+                if (result === 'needsConfirm') {
+                    // The URL change has to be confirmed first; access for the
+                    // new instance is requested with the next click.
+                    openUrlChangeDialog();
+                    return;
+                }
+
+                const pattern = hostPattern(options.url);
 
                 if (!pattern) {
-                    Toast.show({
-                        type: 'error',
-                        title: browser.i18n.getMessage('toastInvalidUrlTitle'),
-                        message: browser.i18n.getMessage('toastInvalidUrlBody')
-                    });
+                    showInvalidUrl();
                     return;
                 }
 
@@ -189,8 +424,10 @@ export class Options {
                 requestPromise.then(async(granted) => {
                     console.log('projektXD::Options: permissions.request →', granted);
 
-                    // Settings danach speichern (kein Gesture nötig).
-                    if (onSave) {
+                    // Save afterwards (no gesture needed).
+                    if (result === 'committed') {
+                        await afterUrlCommitted();
+                    } else if (onSave) {
                         await onSave();
                     }
 
@@ -201,41 +438,6 @@ export class Options {
                 });
             });
         }
-
-        void refreshStatus();
-
-        // The host grant is scoped to the configured origin, so re-check it
-        // whenever the URL changes (a new host is "missing" until granted).
-        inputUrl.addEventListener('change', () => {
-            void refreshStatus();
-        });
-
-        // save --------------------------------------------------------------------------------------------------------
-        onSave = async(): Promise<void> => {
-            const newUrl = inputUrl.value.trim();
-
-            if (!isValidProjektXDUrl(newUrl)) {
-                Toast.show({
-                    type: 'error',
-                    title: browser.i18n.getMessage('toastInvalidUrlTitle'),
-                    message: browser.i18n.getMessage('toastInvalidUrlBody')
-                });
-                return;
-            }
-
-            options.url = newUrl;
-            options.username = inputUsername.value;
-
-            if (inputPassword.value !== '') {
-                options.password = inputPassword.value;
-            }
-
-            options.autologin = inputAutoLogin.checked;
-
-            await new Settings().set(options);
-
-            flashSaved();
-        };
 
         // auto-login toggle -------------------------------------------------------------------------------------------
         // Silent sign-in needs host access to the projektXD URL. Request it right
@@ -251,16 +453,23 @@ export class Options {
                 return;
             }
 
-            const pattern = hostPattern(inputUrl.value.trim());
+            const result = commitUrl();
+
+            if (result === 'invalid' || result === 'needsConfirm') {
+                inputAutoLogin.checked = false;
+
+                if (result === 'needsConfirm') {
+                    openUrlChangeDialog();
+                }
+                return;
+            }
+
+            const pattern = hostPattern(options.url);
 
             if (!pattern) {
                 // No valid https URL yet — cannot scope a host grant; revert.
                 inputAutoLogin.checked = false;
-                Toast.show({
-                    type: 'error',
-                    title: browser.i18n.getMessage('toastInvalidUrlTitle'),
-                    message: browser.i18n.getMessage('toastInvalidUrlBody')
-                });
+                showInvalidUrl();
                 return;
             }
 
@@ -281,6 +490,10 @@ export class Options {
 
                 if (onSave) {
                     await onSave();
+                }
+
+                if (result === 'committed') {
+                    refreshHostLabel();
                 }
 
                 await refreshStatus();

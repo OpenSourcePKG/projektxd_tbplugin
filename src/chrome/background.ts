@@ -516,6 +516,21 @@ async function handleTicketFromEmail(tab: any): Promise<void> {
         return;
     }
 
+    // Explicit opt-in required (ATN policy): without the user's consent on the
+    // options page the displayed email is neither read nor sent anywhere.
+    if (options.emailTransfer !== true) {
+        await notify('notifyEmailTransferDisabledTitle', 'notifyEmailTransferDisabledBody');
+
+        try {
+            // @ts-ignore — runtime.openOptionsPage not typed in mozilla-webext-types
+            await browser.runtime.openOptionsPage();
+        } catch (e) {
+            console.error('projektXD: could not open options page:', e);
+        }
+
+        return;
+    }
+
     let email;
 
     try {

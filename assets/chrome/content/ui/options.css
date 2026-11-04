@@ -565,3 +565,83 @@ html, body {
   from { opacity: 1; transform: translateY(0); }
   to   { opacity: 0; transform: translateY(6px); }
 }
+/* ---------- Disclosure (email transfer) ---------- */
+
+.disclosure {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0 0 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--pxd-border);
+  border-radius: var(--pxd-radius-sm);
+  background: var(--pxd-bg);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.disclosure dt {
+  font-weight: 600;
+  color: var(--pxd-text);
+}
+
+.disclosure dd {
+  margin: 0;
+  color: var(--pxd-text-muted);
+}
+
+.disclosure-host {
+  color: var(--pxd-text);
+  word-break: break-all;
+}
+
+/* ---------- Dialog (URL change) ---------- */
+
+.dialog {
+  max-width: 480px;
+  padding: 20px 24px;
+  border: 1px solid var(--pxd-border);
+  border-radius: var(--pxd-radius);
+  background: var(--pxd-surface);
+  color: var(--pxd-text);
+  box-shadow: var(--pxd-shadow);
+}
+
+.dialog::backdrop {
+  background: rgba(20, 25, 40, .45);
+}
+
+.dialog-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dialog-text {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.dialog-urls {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0 0 16px;
+  font-size: 12.5px;
+}
+
+.dialog-urls dt {
+  color: var(--pxd-text-muted);
+}
+
+.dialog-urls dd {
+  margin: 0;
+  word-break: break-all;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

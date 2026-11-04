@@ -17,7 +17,8 @@ export class Settings {
             url: '',
             username: '',
             password: '',
-            autologin: false
+            autologin: false,
+            emailTransfer: false
         };
     }
 
@@ -33,7 +34,9 @@ export class Settings {
 
             if (storeData) {
                 if (storeData.projektxd) {
-                    options = storeData.projektxd as ProjektXDOptions;
+                    // Merge over the defaults so fields added in newer versions
+                    // (e.g. emailTransfer) are never undefined for older installs.
+                    options = {...options, ...(storeData.projektxd as Partial<ProjektXDOptions>)};
                 }
             }
         } catch (e) {

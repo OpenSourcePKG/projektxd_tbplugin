@@ -63,7 +63,7 @@
       <div class="field">
         <label class="field-label" for="password" data-i18n="optionsPassword"></label>
         <div class="field-input-group">
-          <input class="field-input" type="password" id="password" autocomplete="current-password" placeholder="••••••••">
+          <input class="field-input" type="password" id="password" autocomplete="current-password">
           <button type="button" class="field-input-button" id="toggle-password" data-i18n="optionsShowPassword" data-i18n-target="title" aria-label="show password">
             <svg class="icon icon-eye" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 12a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-3a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/>
@@ -90,8 +90,60 @@
         </label>
       </div>
     </section>
+
+    <section class="card">
+      <header class="card-header">
+        <h2 class="card-title" data-i18n="optionsSectionEmailTransfer"></h2>
+        <p class="card-help" data-i18n="optionsSectionEmailTransferHelp"></p>
+      </header>
+
+      <dl class="disclosure">
+        <dt data-i18n="optionsEmailTransferWhatLabel"></dt>
+        <dd data-i18n="optionsEmailTransferWhat"></dd>
+        <dt data-i18n="optionsEmailTransferWhenLabel"></dt>
+        <dd data-i18n="optionsEmailTransferWhen"></dd>
+        <dt data-i18n="optionsEmailTransferToLabel"></dt>
+        <dd>
+          <span data-i18n="optionsEmailTransferTo"></span>
+          <strong class="disclosure-host" id="email-transfer-host"></strong>
+        </dd>
+        <dt data-i18n="optionsEmailTransferUseLabel"></dt>
+        <dd data-i18n="optionsEmailTransferUse"></dd>
+      </dl>
+
+      <div class="field field-toggle">
+        <label class="toggle">
+          <span class="toggle-control">
+            <input type="checkbox" id="emailTransfer" class="toggle-input">
+            <span class="toggle-track" aria-hidden="true">
+              <span class="toggle-thumb"></span>
+            </span>
+          </span>
+          <span class="toggle-text">
+            <span class="toggle-title" data-i18n="optionsEmailTransfer"></span>
+            <span class="toggle-help" data-i18n="optionsEmailTransferHelp"></span>
+          </span>
+        </label>
+      </div>
+    </section>
   </main>
 </div>
+
+<dialog class="dialog" id="url-change-dialog" aria-labelledby="url-change-title">
+  <h2 class="dialog-title" id="url-change-title" data-i18n="dialogUrlChangeTitle"></h2>
+  <p class="dialog-text" data-i18n="dialogUrlChangeBody"></p>
+  <dl class="dialog-urls">
+    <dt data-i18n="dialogUrlChangeOld"></dt>
+    <dd><code id="url-change-old"></code></dd>
+    <dt data-i18n="dialogUrlChangeNew"></dt>
+    <dd><code id="url-change-new"></code></dd>
+  </dl>
+  <div class="dialog-actions">
+    <button type="button" class="btn btn-secondary" id="url-change-cancel" data-i18n="dialogUrlChangeCancel"></button>
+    <button type="button" class="btn btn-primary" id="url-change-confirm" data-i18n="dialogUrlChangeConfirm"></button>
+  </div>
+</dialog>
+
 <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="false"></div>
 </body>
 </html>
