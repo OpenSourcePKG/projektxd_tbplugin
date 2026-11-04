@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Rebuild the add-on from the source archive exactly as an ATN reviewer would,
-# and compare the result with the frozen (tested) XPI file by file.
+# and require the result to be byte-identical to the frozen (tested) XPI. The
+# Gruntfile packs the XPI reproducibly (fixed entry timestamps and permissions),
+# so the same sources and Node.js version give the same bytes.
 #
 # Uses `npm ci` with the committed package-lock.json, as BUILD.md tells the
 # reviewer to.
 #
 # Fails when the frozen XPI or the archive no longer matches its recorded
-# checksum, when the build from source fails, or when the rebuilt add-on differs
-# from the frozen one (the diff shows where).
+# checksum, when the build from source fails, or when the rebuilt XPI is not
+# byte-identical to the frozen one (a file-by-file diff shows whether the
+# content or only the archive metadata differs).
 #
 # Usage: release-source-verify.sh <project-dir> <version>
 set -euo pipefail
@@ -30,14 +33,28 @@ unzip -q "${out}/${name}.zip" -d "$work"
     node node_modules/grunt/bin/grunt >/dev/null
 )
 
+frozen_xpi="${out}/projektXD-${version}.xpi"
+rebuilt_xpi="$work/$name/projektxd_tbplugin/built/projektXD-${version}.xpi"
+frozen_sum="$(sha256sum "$frozen_xpi" | cut -d' ' -f1)"
+rebuilt_sum="$(sha256sum "$rebuilt_xpi" | cut -d' ' -f1)"
+
+if [ "$frozen_sum" = "$rebuilt_sum" ]; then
+    echo "rebuilt from source: byte-identical to the frozen XPI (sha256 $frozen_sum)"
+    exit 0
+fi
+
+echo "rebuilt XPI is not byte-identical to the frozen XPI" >&2
+echo "  frozen:  $frozen_sum" >&2
+echo "  rebuilt: $rebuilt_sum" >&2
+
 mkdir "$work/frozen" "$work/rebuilt"
-unzip -q "${out}/projektXD-${version}.xpi" -d "$work/frozen"
-unzip -q "$work/$name/projektxd_tbplugin/built/projektXD-${version}.xpi" -d "$work/rebuilt"
+unzip -q "$frozen_xpi" -d "$work/frozen"
+unzip -q "$rebuilt_xpi" -d "$work/rebuilt"
 
 if diff -r "$work/frozen" "$work/rebuilt" > "$work/diff.txt"; then
-    echo "rebuilt from source: identical to the frozen XPI ($(find "$work/frozen" -type f | wc -l) files)"
+    echo "  the unpacked files are identical — only archive metadata differs (Node.js/zlib version?)" >&2
 else
-    echo "rebuilt add-on differs from the frozen XPI:" >&2
+    echo "  the content differs:" >&2
     head -50 "$work/diff.txt" >&2
-    exit 1
 fi
+exit 1

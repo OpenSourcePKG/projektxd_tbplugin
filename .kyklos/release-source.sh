@@ -6,8 +6,10 @@
 # (committed state only), plus BUILD.md with the reviewer's build steps.
 #
 # The committed package-lock.json pins every dependency, and BUILD.md uses
-# `npm ci`, so the reviewer's build matches the tested XPI (verified by
-# release-source-verify.sh). Without a tracked lock file this script refuses.
+# `npm ci`, and the Gruntfile packs the XPI reproducibly (fixed entry timestamps
+# and permissions), so the reviewer's build is byte-identical to the tested XPI
+# (verified by release-source-verify.sh). Without a tracked lock file this
+# script refuses.
 #
 #
 #   projektXD-<version>-source/
@@ -30,6 +32,10 @@ zipfile="${out}/${name}.zip"
 
 git -C "$project" ls-files --error-unmatch package-lock.json >/dev/null 2>&1 \
     || { echo "package-lock.json is not committed — the source build would not be reproducible" >&2; exit 1; }
+
+# BUILD.md states the frozen XPI's checksum — release.freeze must have run.
+[ -f "${out}/projektXD-${version}.xpi.sha256" ] \
+    || { echo "no frozen XPI checksum in ${out} — run release-freeze.sh first" >&2; exit 1; }
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -57,6 +63,17 @@ npx grunt            # production webpack build
 
 The add-on is written to \`projektxd_tbplugin/built/projektXD-${version}.xpi\`
 (unpacked copy in \`projektxd_tbplugin/dist/\`).
+
+The build is reproducible: every XPI entry gets a fixed timestamp and fixed
+permissions (see \`Gruntfile.js\`). With the Node.js version above, the result is
+byte-identical to the uploaded add-on:
+
+\`\`\`
+$(cut -d' ' -f1 "${out}/projektXD-${version}.xpi.sha256")  projektXD-${version}.xpi
+\`\`\`
+
+With a different Node.js version the compressed bytes may differ (zlib); the
+unpacked files are still identical.
 MD
 
 rm -f "$zipfile"

@@ -42,6 +42,13 @@ Requirements: Thunderbird **140 ESR or newer** · Manifest V3
   the email to the signed-out page. You only get the notice to sign in and try
   again, instead of a "New ticket" dialog that cannot be saved.
 
+### Build
+
+- **The add-on package is now built reproducibly.** Every file in the XPI gets a
+  fixed timestamp and fixed permissions, so building the same source again
+  (also from the source archive submitted for review) yields a byte-identical
+  file with the same checksum.
+
 ## [2.3.3] — 2026-10-13
 
 Requirements: Thunderbird **140 ESR or newer** (now also compatible with **153

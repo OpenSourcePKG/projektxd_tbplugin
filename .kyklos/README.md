@@ -94,8 +94,10 @@ after step 2 that only resets the test container, which is fine.
 ## Release
 
 The release playbook tests the XPI **with the new version** and then ships
-exactly that file — there is no second test after the release build, and nothing
-is rebuilt after the test.
+exactly that file — there is no second test after the release build. Each
+`kyklos run` rebuilds the XPI, but the build is byte-reproducible (fixed entry
+timestamps and permissions in `Gruntfile.js`), so every rebuild of the same
+commit has the same SHA-256 as the tested one.
 
 ```
 projektxd.release@1.0.0
@@ -130,8 +132,13 @@ Notes:
 - Reproducible source build: `package-lock.json` is committed (the former
   `.npmrc` with `package-lock=false` is gone — without a lock, `npm install`
   resolved newer webpack output and the rebuilt XPI differed). The source
-  archive carries it, BUILD.md uses `npm ci`, and `release.source-rebuild`
-  proves the rebuild is identical to the tested XPI, file by file.
+  archive carries it, BUILD.md uses `npm ci` and states the XPI's SHA-256, and
+  `release.source-rebuild` requires the rebuild to be byte-identical to the
+  frozen XPI (on a mismatch it diffs the unpacked files to show whether content
+  or only archive metadata differs). The XPI itself is packed reproducibly:
+  every entry gets a fixed timestamp (`SOURCE_DATE_EPOCH` overrides it) and
+  fixed permissions, so the umask, time zone and build time do not matter; a
+  different Node.js version may still change the compressed bytes (zlib).
 - `release/` is gitignored; a frozen version is never overwritten with a
   different XPI.
 - Re-running is safe: freeze and tag accept their own earlier result (same XPI,
