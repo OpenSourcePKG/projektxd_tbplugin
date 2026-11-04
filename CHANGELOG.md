@@ -4,6 +4,41 @@ All notable changes to the projektXD Thunderbird add-on are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.3.4] — 2026-11-04
+
+Requirements: Thunderbird **140 ESR or newer** · Manifest V3
+
+### Changed
+
+- **Creating a ticket from an email now requires your explicit consent.** A new
+  settings card, **Email transfer to projektXD**, states what is sent (the
+  complete displayed email as raw data, including attachments, plus subject,
+  sender, date and message ID), when (only when you click **Create projektXD
+  ticket**, and only that email), to whom (only your configured projektXD
+  instance, shown by host name) and how it is used. The transfer is **off by
+  default**, also for existing installations after the update: until you allow
+  it, the ticket button sends nothing, shows a notice and opens the settings.
+  You can withdraw the consent at any time.
+- **Changing the instance URL now asks first.** If a username, password,
+  automatic sign-in or the email-transfer consent is stored, a dialog shows the
+  previous and the new address. Continuing resets these settings and revokes the
+  add-on's access to the previous address; cancelling keeps everything as it
+  was. Without stored data, the new URL is saved directly.
+- **No upper Thunderbird version limit.** The add-on no longer declares a
+  maximum supported Thunderbird version (requested by the ATN review), so it
+  keeps working on new releases.
+
+### Security
+
+- **The settings now explain how sign-in credentials are handled.** Username and
+  password for automatic sign-in are stored locally in your Thunderbird profile
+  and are sent only to your configured projektXD instance, solely to sign in.
+
+### Fixed
+
+- The password field no longer shows placeholder dots when no password is
+  stored.
+
 ## [2.3.3] — 2026-10-13
 
 Requirements: Thunderbird **140 ESR or newer** (now also compatible with **153
