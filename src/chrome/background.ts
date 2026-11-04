@@ -32,6 +32,7 @@ function originFromUrl(url: string): string | null {
     try {
         return new URL(url).origin;
     } catch (_e) {
+        // Expected for an empty or malformed URL: there is no origin.
         return null;
     }
 }
@@ -422,6 +423,7 @@ async function reauthActiveTab(tabId: number): Promise<void> {
     try {
         tab = await browser.tabs.get(tabId);
     } catch (_e) {
+        // Expected when the tab was closed in the meantime: nothing to re-auth.
         return;
     }
 
@@ -598,7 +600,8 @@ async function reconcileTabsAfterConfig(options: ProjektXDOptions, prevOrigin: s
         return;
     }
 
-    const originChanged = Boolean(prevOrigin && prevOrigin !== cfgOrigin);
+    // Only a *different* previous origin has tabs that need to be moved.
+    const staleOrigin = prevOrigin && prevOrigin !== cfgOrigin ? prevOrigin : null;
 
     let tabs: any[];
 
@@ -610,23 +613,33 @@ async function reconcileTabsAfterConfig(options: ProjektXDOptions, prevOrigin: s
     }
 
     for (const tab of tabs) {
-        if (!tab || typeof tab.id !== 'number' || typeof tab.url !== 'string') {
-            continue;
-        }
+        await reconcileTab(tab, options.url, cfgOrigin, staleOrigin);
+    }
+}
 
-        if (tab.url.startsWith(cfgOrigin)) {
-            try {
-                await browser.tabs.reload(tab.id);
-            } catch (e) {
-                console.error('projektXD: reloading origin tab failed:', e);
-            }
-        } else if (originChanged && prevOrigin && tab.url.startsWith(prevOrigin)) {
-            try {
-                await browser.tabs.update(tab.id, {url: options.url});
-            } catch (e) {
-                console.error('projektXD: moving tab to new URL failed:', e);
-            }
+/**
+ * Bring a single tab in line with the current configuration (see
+ * `reconcileTabsAfterConfig`): reload it when it is on the configured origin,
+ * or move it to the new URL when it is still on the previous origin.
+ *
+ * @param {any} tab
+ * @param {string} url the configured instance URL
+ * @param {string} origin the configured instance origin
+ * @param {string | null} staleOrigin the previous origin, if it changed
+ */
+async function reconcileTab(tab: any, url: string, origin: string, staleOrigin: string | null): Promise<void> {
+    if (!tab || typeof tab.id !== 'number' || typeof tab.url !== 'string') {
+        return;
+    }
+
+    try {
+        if (tab.url.startsWith(origin)) {
+            await browser.tabs.reload(tab.id);
+        } else if (staleOrigin && tab.url.startsWith(staleOrigin)) {
+            await browser.tabs.update(tab.id, {url});
         }
+    } catch (e) {
+        console.error(`projektXD: reconciling tab ${tab.id} after config change failed:`, e);
     }
 }
 

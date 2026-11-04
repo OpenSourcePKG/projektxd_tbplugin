@@ -46,12 +46,6 @@ export type OpenMessageMsg = {
 };
 
 /**
- * @deprecated Use {@link OpenMessageMsg}. Kept as an alias until the projektXD
- * page migrates from `openCompose` to `openMessage`.
- */
-export type OpenComposeMsg = OpenMessageMsg;
-
-/**
  * Message sent from the background to the bridge content script to deliver an
  * email the user picked in Thunderbird (message_display_action button click).
  */

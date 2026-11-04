@@ -1,6 +1,6 @@
-export type ToastType = 'info' | 'error';
+type ToastType = 'info' | 'error';
 
-export interface ToastOptions {
+interface ToastOptions {
     title?: string;
     message: string;
     type?: ToastType;

@@ -15,6 +15,7 @@ function isHttpsUrl(url: string): boolean {
     try {
         return new URL(url).protocol === 'https:';
     } catch (_e) {
+        // Expected for an empty or malformed URL: treat it as "not https".
         return false;
     }
 }

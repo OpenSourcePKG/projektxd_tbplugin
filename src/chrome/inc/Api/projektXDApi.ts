@@ -1,20 +1,20 @@
 import {JoinUrl} from '../Utils/JoinUrl';
 
-export type ProjektXDApiInit = {
+type ProjektXDApiInit = {
     data: {
         isLoggedIn: boolean;
     };
     success: boolean;
 };
 
-export type ProjektXDApiLoginRequest = {
+type ProjektXDApiLoginRequest = {
     user: {
         loginName: string;
         loginPassword: string;
     };
 };
 
-export type ProjektXDApiLoginResponse = {
+type ProjektXDApiLoginResponse = {
     success: boolean;
 };
 
@@ -38,6 +38,7 @@ export class ProjektXDApi {
         try {
             return new URL(endpoint).protocol === 'https:';
         } catch (_e) {
+            // Expected for a malformed endpoint: never treat it as secure.
             return false;
         }
     }

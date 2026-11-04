@@ -39,7 +39,8 @@ let pendingTimer: any = 0;
  */
 function pagePromise(work: () => Promise<void>): any {
     return new pageWindow.Promise(exportFunction((resolve: any, reject: any): void => {
-        work().then(
+        // Deliberate fire-and-forget: both outcomes settle the page promise.
+        void work().then(
             (): void => resolve(),
             (err: any): void => reject(new pageWindow.Error(errorMessage(err)))
         );

@@ -6,7 +6,7 @@ declare const browser: ThunderbirdBrowser;
 /**
  * The raw EML plus minimal metadata of the message currently displayed in a tab.
  */
-export type DisplayedEmailData = {
+type DisplayedEmailData = {
     /** The complete, unmodified EML source. */
     eml: ArrayBuffer;
     /** MIME type of the EML (always message/rfc822). */

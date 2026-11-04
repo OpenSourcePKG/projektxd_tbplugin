@@ -22,6 +22,7 @@ function hostPattern(url: string): string | null {
     try {
         return `${new URL(url).origin}/*`;
     } catch (_e) {
+        // Expected for an empty or malformed URL: no host to scope a grant to.
         return null;
     }
 }
@@ -35,6 +36,7 @@ function isValidProjektXDUrl(url: string): boolean {
         // never travel over an unencrypted channel.
         return new URL(url).protocol === 'https:';
     } catch (_e) {
+        // Expected for a malformed URL: reject it as invalid.
         return false;
     }
 }
@@ -72,7 +74,7 @@ type UrlCommitResult = 'unchanged' | 'committed' | 'invalid' | 'needsConfirm';
 /**
  * Options UI Object.
  */
-export class Options {
+class Options {
 
     /**
      * Return an HTMLInputElement in short call.
@@ -177,6 +179,7 @@ export class Options {
             try {
                 host = options.url ? new URL(options.url).host : '';
             } catch (_e) {
+                // Expected for a malformed stored URL: show the "no URL" hint.
                 host = '';
             }
 
@@ -508,10 +511,5 @@ export class Options {
 
 }
 
-/**
- * Main registiert function.
- */
-(async(): Promise<void> => {
-    console.log('projektXD::Options: addEventListener');
-    window.addEventListener('load', Options.onLoad, false);
-})();
+// Entry point: initialise the options page once the document has loaded.
+window.addEventListener('load', Options.onLoad, false);
