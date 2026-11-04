@@ -557,7 +557,11 @@ async function handleTicketFromEmail(tab: any): Promise<void> {
     const loggedIn = await ensureLoggedIn(options);
 
     if (!loggedIn) {
+        // Do not hand the email to a signed-out page: projektXD would open a
+        // "New ticket" dialog that cannot be saved, while the notice asks the
+        // user to sign in and try again.
         await notify('notifyLoginRequiredTitle', 'notifyLoginRequiredBody');
+        return;
     }
 
     const message: OnEmailMsg = {

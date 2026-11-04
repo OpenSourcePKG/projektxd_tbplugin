@@ -38,6 +38,9 @@ Requirements: Thunderbird **140 ESR or newer** · Manifest V3
 
 - The password field no longer shows placeholder dots when no password is
   stored.
+- If signing in to projektXD fails, **Create projektXD ticket** no longer hands
+  the email to the signed-out page. You only get the notice to sign in and try
+  again, instead of a "New ticket" dialog that cannot be saved.
 
 ## [2.3.3] — 2026-10-13
 
