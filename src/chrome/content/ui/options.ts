@@ -1,4 +1,5 @@
 import {Settings} from '../../inc/Settings';
+import {ConfigChangedMsg} from '../../inc/Types/configChanged';
 import {ProjektXDOptions} from '../../inc/Types/projektXDOptions';
 import {Toast} from '../../inc/Utils/Toast';
 import {Translation} from '../../inc/Utils/Translation';
@@ -7,6 +8,27 @@ import {ThunderbirdBrowser} from 'mozilla-webext-types';
 declare const browser: ThunderbirdBrowser;
 
 type onChangeOptionEvent = (event: Event) => void;
+
+/**
+ * Store the options and tell the background (bridge, space, open tabs). The
+ * background has no storage.onChanged listener, see `ConfigChangedMsg`.
+ *
+ * @param {ProjektXDOptions} options
+ */
+const saveOptions = async(options: ProjektXDOptions): Promise<void> => {
+    const settings = new Settings();
+    const prevUrl = (await settings.get()).url;
+
+    await settings.set(options);
+
+    const message: ConfigChangedMsg = {type: 'configChanged', prevUrl: prevUrl || null};
+
+    try {
+        await browser.runtime.sendMessage(message);
+    } catch (e) {
+        console.error('projektXD: notifying the background failed:', e);
+    }
+};
 type onSaveOptionEvent = () => void;
 
 /**
@@ -249,7 +271,7 @@ class Options {
             options.autologin = inputAutoLogin.checked;
             options.emailTransfer = inputEmailTransfer.checked;
 
-            await new Settings().set(options);
+            await saveOptions(options);
 
             flashSaved();
         };
@@ -290,7 +312,7 @@ class Options {
         };
 
         const afterUrlCommitted = async(): Promise<void> => {
-            await new Settings().set(options);
+            await saveOptions(options);
             flashSaved();
             refreshHostLabel();
             await refreshStatus();

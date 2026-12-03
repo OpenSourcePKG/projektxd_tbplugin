@@ -6,6 +6,7 @@ import {ProjektXDApi} from './inc/Api/projektXDApi';
 import {DisplayEml} from './inc/Mail/DisplayEml';
 import {DisplayedEmail} from './inc/Mail/DisplayedEmail';
 import {BridgeResponse, OnEmailMsg, OpenMessageMsg} from './inc/Types/bridge';
+import {ConfigChangedMsg} from './inc/Types/configChanged';
 import {instanceBase, instancePatterns, isOnInstance} from './inc/Utils/Instance';
 
 declare const browser: ThunderbirdBrowser;
@@ -359,9 +360,22 @@ async function ensureSpace({updateUrl = false}: {updateUrl?: boolean} = {}): Pro
         const existing = await browser.spaces.query({name: SPACE_NAME});
 
         if (existing && existing.length > 0) {
-            // Pass undefined to keep the existing (launcher) URL — see the JSDoc:
-            // supplying a URL here would navigate the space's open tab.
-            await browser.spaces.update(SPACE_NAME, updateUrl ? launcherUrl : undefined, buttonProperties);
+            /*
+             * spaces.update takes the numeric space ID (not the name). Without
+             * updateUrl only the button properties are passed, keeping the
+             * existing (launcher) URL — see the JSDoc: supplying a URL here
+             * would navigate the space's open tab.
+             */
+            const spaceId = (existing[0] as {id: number;}).id;
+            const spaces = browser.spaces as unknown as {
+                update(id: number, tabProperties: string | object, button?: object): Promise<unknown>;
+            };
+
+            if (updateUrl) {
+                await spaces.update(spaceId, launcherUrl, buttonProperties);
+            } else {
+                await spaces.update(spaceId, buttonProperties);
+            }
         } else {
             await browser.spaces.create(SPACE_NAME, launcherUrl, buttonProperties);
         }
@@ -647,7 +661,7 @@ async function reconcileTab(tab: any, url: string, staleUrl: string | null): Pro
  * content script would not apply to those loads.
  *
  * @param {string | null} prevUrl the URL configured before this change,
- *   taken from the storage event's `oldValue`. It must come from there rather
+ *   sent by the options page (`configChanged`). It must come from there rather
  *   than from the in-memory `cfgUrl` cache: the MV3 background is a
  *   non-persistent event page, so that cache may have been reset to its initial
  *   value (or already re-read as the new config) by the time this runs.
@@ -761,22 +775,26 @@ if (typeof browser === 'undefined') {
     });
 
     // -----------------------------------------------------------------------------------------------------------------
-    // Options geändert: Bridge neu registrieren und Spaces-Button (URL/Titel) aktualisieren.
-
-    // @ts-ignore — storage.onChanged not typed in mozilla-webext-types
-    browser.storage.onChanged.addListener((changes: any, area: string): void => {
-        if (area === 'local' && changes && changes.projektxd) {
-            const oldValue = changes.projektxd.oldValue as ProjektXDOptions | undefined;
-            const prevUrl = oldValue && oldValue.url ? oldValue.url : null;
-            void applyConfigChange(prevUrl);
-        }
-    });
-
-    // -----------------------------------------------------------------------------------------------------------------
-    // Bridge → Background: openMessage(EML) (oder deprecated openCompose) aus der projektXD-Seite.
+    // Messages:
+    //  - configChanged from the options page (options saved): re-register the
+    //    bridge, update the space and bring open tabs in line. Replaces a
+    //    storage.onChanged listener, see `inc/Types/configChanged.ts`.
+    //  - Bridge → background: openMessage(EML) (or deprecated openCompose) from
+    //    the projektXD page.
 
     // @ts-ignore — sendResponse-Signatur in mozilla-webext-types abweichend
-    browser.runtime.onMessage.addListener((message: object, _sender: any, sendResponse: (r: BridgeResponse) => void): boolean => {
+    browser.runtime.onMessage.addListener((message: object, sender: any, sendResponse: (r: BridgeResponse) => void): boolean => {
+        const config = message as Partial<ConfigChangedMsg>;
+
+        if (config && config.type === 'configChanged') {
+            /* only from the add-on's own options page, never from the bridge content script in a web page */
+            if (optionsPageUrl && sender && typeof sender.url === 'string' && sender.url.startsWith(optionsPageUrl)) {
+                applyConfigChange(typeof config.prevUrl === 'string' && config.prevUrl !== '' ? config.prevUrl : null).then();
+            }
+
+            return false;
+        }
+
         const msg = message as Partial<OpenMessageMsg>;
 
         if (msg && (msg.type === 'openMessage' || msg.type === 'openCompose') && msg.eml) {
