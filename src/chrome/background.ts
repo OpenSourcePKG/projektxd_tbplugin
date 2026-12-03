@@ -6,6 +6,7 @@ import {ProjektXDApi} from './inc/Api/projektXDApi';
 import {DisplayEml} from './inc/Mail/DisplayEml';
 import {DisplayedEmail} from './inc/Mail/DisplayedEmail';
 import {BridgeResponse, OnEmailMsg, OpenMessageMsg} from './inc/Types/bridge';
+import {instanceBase, instancePatterns, isOnInstance} from './inc/Utils/Instance';
 
 declare const browser: ThunderbirdBrowser;
 
@@ -18,8 +19,13 @@ const FAVICON_SCRIPT_ID = 'projektxd-favicon';
 /** Stable name of the projektXD entry in Thunderbird's spaces toolbar. */
 const SPACE_NAME = 'projektxd';
 
-/** Cached origin / autologin flag, kept in sync with the stored options. */
-let cfgOrigin: string | null = null;
+/**
+ * Cached instance URL / autologin flag, kept in sync with the stored options.
+ * Tabs are matched against the instance directory of this URL (see
+ * `inc/Utils/Instance.ts`), not its origin: other web applications such as
+ * FindNow may run on the same host.
+ */
+let cfgUrl: string | null = null;
 let cfgAutologin = false;
 
 /** Full URL of the bundled options page (used for the "not configured" hint). */
@@ -46,16 +52,16 @@ function errorMessage(err: any): string {
 }
 
 /**
- * Find the first open tab whose URL belongs to the given origin.
+ * Find the first open tab that shows the given projektXD instance.
  *
- * @param {string} origin
+ * @param {string} url the configured instance URL
  * @returns {Promise<number | null>} tab id or null if none is open
  */
-async function findTabByOrigin(origin: string): Promise<number | null> {
+async function findInstanceTab(url: string): Promise<number | null> {
     const queryTabs = await browser.tabs.query({});
 
     for (const tab of queryTabs) {
-        if (tab.url && tab.url.startsWith(origin) && tab.id) {
+        if (isOnInstance(tab.url, url) && tab.id) {
             return tab.id;
         }
     }
@@ -64,20 +70,20 @@ async function findTabByOrigin(origin: string): Promise<number | null> {
 }
 
 /**
- * Resolve once the tab is fully loaded and shows the configured origin. Works
+ * Resolve once the tab is fully loaded and shows the configured instance. Works
  * both for freshly opened tabs (waits for the "complete" event) and for tabs
  * that are already loaded — e.g. restored on Thunderbird startup, where no
  * navigation event fires anymore.
  *
  * On freshly created tabs "complete" would otherwise already fire for the
  * initial about:blank page, where the extension has no access even with
- * <all_urls> — hence the extra origin check.
+ * <all_urls> — hence the extra instance check.
  *
  * @param {number} tid
- * @param {string} origin
+ * @param {string} url the configured instance URL
  * @returns {Promise<void>}
  */
-function whenTabReady(tid: number, origin: string): Promise<void> {
+function whenTabReady(tid: number, url: string): Promise<void> {
     return new Promise((resolve: () => void): void => {
         const onUpdated = (updatedId: number, info: any, tab: any): void => {
             if (updatedId !== tid) {
@@ -86,7 +92,7 @@ function whenTabReady(tid: number, origin: string): Promise<void> {
             if (info.status !== 'complete') {
                 return;
             }
-            if (!tab || typeof tab.url !== 'string' || !tab.url.startsWith(origin)) {
+            if (!tab || !isOnInstance(tab.url, url)) {
                 return;
             }
             browser.tabs.onUpdated.removeListener(onUpdated);
@@ -96,7 +102,7 @@ function whenTabReady(tid: number, origin: string): Promise<void> {
         browser.tabs.onUpdated.addListener(onUpdated);
 
         browser.tabs.get(tid).then((current: any): void => {
-            if (current.status === 'complete' && typeof current.url === 'string' && current.url.startsWith(origin)) {
+            if (current.status === 'complete' && isOnInstance(current.url, url)) {
                 browser.tabs.onUpdated.removeListener(onUpdated);
                 resolve();
             }
@@ -133,14 +139,13 @@ async function injectAndLogin(tid: number, options: ProjektXDOptions): Promise<v
 
 /**
  * Trigger the auto-login as soon as the tab is fully loaded and shows the
- * configured origin.
+ * configured instance.
  *
  * @param {number} tid
- * @param {string} origin
  * @param {ProjektXDOptions} options
  */
-function loginWhenReady(tid: number, origin: string, options: ProjektXDOptions): void {
-    void whenTabReady(tid, origin).then((): Promise<void> => injectAndLogin(tid, options));
+function loginWhenReady(tid: number, options: ProjektXDOptions): void {
+    void whenTabReady(tid, options.url).then((): Promise<void> => injectAndLogin(tid, options));
 }
 
 /**
@@ -148,11 +153,10 @@ function loginWhenReady(tid: number, origin: string, options: ProjektXDOptions):
  * opens a new one.
  *
  * @param {ProjektXDOptions} options
- * @param {string} origin
  * @returns {Promise<number | null>} the ready tab id, or null on failure
  */
-async function ensureProjektXDTab(options: ProjektXDOptions, origin: string): Promise<number | null> {
-    let tabId = await findTabByOrigin(origin);
+async function ensureProjektXDTab(options: ProjektXDOptions): Promise<number | null> {
+    let tabId = await findInstanceTab(options.url);
 
     if (tabId !== null) {
         await browser.tabs.update(tabId, {active: true});
@@ -166,7 +170,7 @@ async function ensureProjektXDTab(options: ProjektXDOptions, origin: string): Pr
         tabId = created.id;
     }
 
-    await whenTabReady(tabId, origin);
+    await whenTabReady(tabId, options.url);
 
     return tabId;
 }
@@ -212,14 +216,17 @@ async function notify(titleKey: string, bodyKey: string): Promise<void> {
 }
 
 /**
- * (Re-)register the projektXD-origin content scripts for the configured origin
- * only: the bridge (`api.js`, which limits `window.projektxd_tb` to projektXD)
+ * (Re-)register the projektXD content scripts for the configured instance
+ * directory only — not the whole origin, other web applications such as
+ * FindNow may run on the same host: the bridge (`api.js`, which limits `window.projektxd_tb` to projektXD)
  * and the favicon injector (`favicon.js`, which puts the add-on icon on the
  * instance tab).
  *
- * @param {string} origin
+ * @param {string} url the configured instance URL
  */
-async function registerBridge(origin: string): Promise<void> {
+async function registerBridge(url: string): Promise<void> {
+    const matches = instancePatterns(url);
+
     try {
         // @ts-ignore — scripting.unregisterContentScripts not fully typed
         await browser.scripting.unregisterContentScripts({ids: [BRIDGE_SCRIPT_ID, FAVICON_SCRIPT_ID]});
@@ -233,21 +240,21 @@ async function registerBridge(origin: string): Promise<void> {
             {
                 id: BRIDGE_SCRIPT_ID,
                 js: ['chrome/content/scripts/api.js'],
-                matches: [`${origin}/*`],
+                matches,
                 runAt: 'document_start',
                 persistAcrossSessions: false
             },
             {
                 id: FAVICON_SCRIPT_ID,
                 js: ['chrome/content/scripts/favicon.js'],
-                matches: [`${origin}/*`],
+                matches,
                 runAt: 'document_start',
                 persistAcrossSessions: false
             }
         ]);
 
         if (Debug.is()) {
-            console.log('projektXD::background: content scripts registered for', origin);
+            console.log('projektXD::background: content scripts registered for', matches);
         }
     } catch (e) {
         console.error('projektXD: registerBridge failed:', e);
@@ -261,7 +268,7 @@ async function registerBridge(origin: string): Promise<void> {
  * since dynamically registered content scripts only apply to future loads.
  */
 async function injectFaviconIntoOpenTabs(): Promise<void> {
-    if (!cfgOrigin) {
+    if (!cfgUrl) {
         return;
     }
 
@@ -275,7 +282,7 @@ async function injectFaviconIntoOpenTabs(): Promise<void> {
     }
 
     for (const tab of tabs) {
-        if (!tab || typeof tab.id !== 'number' || typeof tab.url !== 'string' || !tab.url.startsWith(cfgOrigin)) {
+        if (!tab || typeof tab.id !== 'number' || !isOnInstance(tab.url, cfgUrl)) {
             continue;
         }
 
@@ -292,26 +299,20 @@ async function injectFaviconIntoOpenTabs(): Promise<void> {
 }
 
 /**
- * Read the current options and (re-)register the bridge for their origin.
+ * Read the current options and (re-)register the bridge for their instance.
  */
 async function refreshBridge(): Promise<void> {
     const options = await new Settings().get();
 
-    if (!options.url) {
+    if (!options.url || !originFromUrl(options.url)) {
         return;
     }
 
-    const origin = originFromUrl(options.url);
-
-    if (!origin) {
-        return;
-    }
-
-    await registerBridge(origin);
+    await registerBridge(options.url);
 }
 
 /**
- * Re-read the stored options into the origin/autologin cache used by the
+ * Re-read the stored options into the instance URL/autologin cache used by the
  * tab-update auto-login listener.
  *
  * @returns {Promise<ProjektXDOptions>} the freshly read options
@@ -319,7 +320,7 @@ async function refreshBridge(): Promise<void> {
 async function reloadConfig(): Promise<ProjektXDOptions> {
     const options = await new Settings().get();
 
-    cfgOrigin = options.url ? originFromUrl(options.url) : null;
+    cfgUrl = options.url && originFromUrl(options.url) ? options.url : null;
     cfgAutologin = Boolean(options.autologin);
 
     return options;
@@ -371,7 +372,7 @@ async function ensureSpace({updateUrl = false}: {updateUrl?: boolean} = {}): Pro
 
 /**
  * Auto-login hook: whenever a tab finishes loading the configured projektXD
- * origin, inject the login script once per visit. This replaces the former
+ * instance, inject the login script once per visit. This replaces the former
  * toolbar-click trigger, since spaces-toolbar buttons expose no onClicked
  * event — opening the space loads the tab, which we pick up here.
  *
@@ -384,12 +385,8 @@ async function onTabUpdated(tabId: number, changeInfo: any, tab: any): Promise<v
         return;
     }
 
-    const onOrigin = Boolean(
-        cfgOrigin && tab && typeof tab.url === 'string' && tab.url.startsWith(cfgOrigin)
-    );
-
-    if (!onOrigin) {
-        // Left the projektXD origin — allow a fresh auto-login on the next visit.
+    if (!tab || !isOnInstance(tab.url, cfgUrl)) {
+        // Left the projektXD instance — allow a fresh auto-login on the next visit.
         loggedInTabs.delete(tabId);
         return;
     }
@@ -414,7 +411,7 @@ async function onTabUpdated(tabId: number, changeInfo: any, tab: any): Promise<v
  * @param {number} tabId
  */
 async function reauthActiveTab(tabId: number): Promise<void> {
-    if (!cfgAutologin || !cfgOrigin) {
+    if (!cfgAutologin || !cfgUrl) {
         return;
     }
 
@@ -427,7 +424,7 @@ async function reauthActiveTab(tabId: number): Promise<void> {
         return;
     }
 
-    if (!tab || tab.status !== 'complete' || typeof tab.url !== 'string' || !tab.url.startsWith(cfgOrigin)) {
+    if (!tab || tab.status !== 'complete' || !isOnInstance(tab.url, cfgUrl)) {
         return;
     }
 
@@ -463,7 +460,7 @@ async function reauthActiveTab(tabId: number): Promise<void> {
  * @param {any} tab the tab that just finished loading
  */
 async function maybeNotifyUnconfigured(tab: any): Promise<void> {
-    if (cfgOrigin || !optionsPageUrl) {
+    if (cfgUrl || !optionsPageUrl) {
         // URL already configured (or options URL unknown) — no hint needed.
         return;
     }
@@ -511,9 +508,7 @@ async function handleTicketFromEmail(tab: any): Promise<void> {
         return;
     }
 
-    const origin = originFromUrl(options.url);
-
-    if (!origin) {
+    if (!originFromUrl(options.url)) {
         await notify('notifyNoUrlTitle', 'notifyNoUrlBody');
         return;
     }
@@ -547,7 +542,7 @@ async function handleTicketFromEmail(tab: any): Promise<void> {
         return;
     }
 
-    const tabId = await ensureProjektXDTab(options, origin);
+    const tabId = await ensureProjektXDTab(options);
 
     if (tabId === null) {
         console.error('projektXD: could not open projektXD tab');
@@ -582,12 +577,12 @@ async function handleTicketFromEmail(tab: any): Promise<void> {
  * After the options changed, bring already-open tabs in line with the new
  * configuration without requiring a Thunderbird restart:
  *
- *  - Tabs already on the (new) projektXD origin are reloaded, so the freshly
+ *  - Tabs already on the (new) projektXD instance are reloaded, so the freshly
  *    (re-)registered bridge content script runs there. This is what makes the
  *    tab favicon and the page API appear immediately instead of only after a
  *    restart.
- *  - When the URL (origin) changed, tabs still sitting on the *previous*
- *    projektXD origin are navigated to the new URL. A spaces button switches to
+ *  - When the URL (instance directory) changed, tabs still sitting on the
+ *    *previous* projektXD instance are navigated to the new URL. A spaces button switches to
  *    its existing owned tab instead of re-running the launcher, so without this
  *    a projektXD tab left open on the old URL would keep showing it until the
  *    tab is closed or Thunderbird is restarted (issue #6).
@@ -597,15 +592,15 @@ async function handleTicketFromEmail(tab: any): Promise<void> {
  * on every fresh open.
  *
  * @param {ProjektXDOptions} options
- * @param {string | null} prevOrigin the origin configured before this change
+ * @param {string | null} prevUrl the URL configured before this change
  */
-async function reconcileTabsAfterConfig(options: ProjektXDOptions, prevOrigin: string | null): Promise<void> {
-    if (!options.url || !cfgOrigin) {
+async function reconcileTabsAfterConfig(options: ProjektXDOptions, prevUrl: string | null): Promise<void> {
+    if (!options.url || !cfgUrl) {
         return;
     }
 
-    // Only a *different* previous origin has tabs that need to be moved.
-    const staleOrigin = prevOrigin && prevOrigin !== cfgOrigin ? prevOrigin : null;
+    // Only a *different* previous instance has tabs that need to be moved.
+    const staleUrl = prevUrl && instanceBase(prevUrl) !== instanceBase(cfgUrl) ? prevUrl : null;
 
     let tabs: any[];
 
@@ -617,29 +612,28 @@ async function reconcileTabsAfterConfig(options: ProjektXDOptions, prevOrigin: s
     }
 
     for (const tab of tabs) {
-        await reconcileTab(tab, options.url, cfgOrigin, staleOrigin);
+        await reconcileTab(tab, options.url, staleUrl);
     }
 }
 
 /**
  * Bring a single tab in line with the current configuration (see
- * `reconcileTabsAfterConfig`): reload it when it is on the configured origin,
- * or move it to the new URL when it is still on the previous origin.
+ * `reconcileTabsAfterConfig`): reload it when it is on the configured instance,
+ * or move it to the new URL when it is still on the previous instance.
  *
  * @param {any} tab
  * @param {string} url the configured instance URL
- * @param {string} origin the configured instance origin
- * @param {string | null} staleOrigin the previous origin, if it changed
+ * @param {string | null} staleUrl the previous instance URL, if it changed
  */
-async function reconcileTab(tab: any, url: string, origin: string, staleOrigin: string | null): Promise<void> {
+async function reconcileTab(tab: any, url: string, staleUrl: string | null): Promise<void> {
     if (!tab || typeof tab.id !== 'number' || typeof tab.url !== 'string') {
         return;
     }
 
     try {
-        if (tab.url.startsWith(origin)) {
+        if (isOnInstance(tab.url, url)) {
             await browser.tabs.reload(tab.id);
-        } else if (staleOrigin && tab.url.startsWith(staleOrigin)) {
+        } else if (staleUrl && isOnInstance(tab.url, staleUrl)) {
             await browser.tabs.update(tab.id, {url});
         }
     } catch (e) {
@@ -649,20 +643,20 @@ async function reconcileTab(tab: any, url: string, origin: string, staleOrigin: 
 
 /**
  * Handle a change to the stored options. Ordered so the bridge is registered
- * for the (possibly new) origin *before* any tab is (re)loaded — otherwise the
+ * for the (possibly new) instance *before* any tab is (re)loaded — otherwise the
  * content script would not apply to those loads.
  *
- * @param {string | null} prevOrigin the origin configured before this change,
+ * @param {string | null} prevUrl the URL configured before this change,
  *   taken from the storage event's `oldValue`. It must come from there rather
- *   than from the in-memory `cfgOrigin` cache: the MV3 background is a
+ *   than from the in-memory `cfgUrl` cache: the MV3 background is a
  *   non-persistent event page, so that cache may have been reset to its initial
  *   value (or already re-read as the new config) by the time this runs.
  */
-async function applyConfigChange(prevOrigin: string | null): Promise<void> {
+async function applyConfigChange(prevUrl: string | null): Promise<void> {
     const options = await reloadConfig();
     await refreshBridge();
     await ensureSpace();
-    await reconcileTabsAfterConfig(options, prevOrigin);
+    await reconcileTabsAfterConfig(options, prevUrl);
 }
 
 if (typeof browser === 'undefined') {
@@ -733,13 +727,11 @@ if (typeof browser === 'undefined') {
             return;
         }
 
-        const origin = originFromUrl(options.url);
-
-        if (!origin) {
+        if (!originFromUrl(options.url)) {
             return;
         }
 
-        const existingTabId = await findTabByOrigin(origin);
+        const existingTabId = await findInstanceTab(options.url);
 
         if (existingTabId === null) {
             if (Debug.is()) {
@@ -751,7 +743,7 @@ if (typeof browser === 'undefined') {
         // Restored tabs are already "complete", so tabs.onUpdated won't fire —
         // trigger the login here and mark the tab as handled for this visit.
         loggedInTabs.add(existingTabId);
-        loginWhenReady(existingTabId, origin, options);
+        loginWhenReady(existingTabId, options);
     });
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -775,8 +767,8 @@ if (typeof browser === 'undefined') {
     browser.storage.onChanged.addListener((changes: any, area: string): void => {
         if (area === 'local' && changes && changes.projektxd) {
             const oldValue = changes.projektxd.oldValue as ProjektXDOptions | undefined;
-            const prevOrigin = oldValue && oldValue.url ? originFromUrl(oldValue.url) : null;
-            void applyConfigChange(prevOrigin);
+            const prevUrl = oldValue && oldValue.url ? oldValue.url : null;
+            void applyConfigChange(prevUrl);
         }
     });
 

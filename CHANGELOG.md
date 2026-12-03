@@ -4,6 +4,19 @@ All notable changes to the projektXD Thunderbird add-on are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **projektXD and another web application on the same host no longer
+  interfere** (e.g. FindNow under `https://host/findnow/`, see FindNow issue
+  #45). The projektXD tab, the page API (`window.projektxd_tb`), the tab icon
+  and the automatic sign-in are bound to the directory of the configured URL
+  (`https://host/`, `https://host/projektxd/`, `https://host/apps/projektxd/`,
+  ...) instead of the whole host. Before, both add-ons injected their scripts
+  into each other's tabs and their favicon scripts kept replacing each other's
+  icon.
+
 ## [2.3.4] — 2026-11-04
 
 Requirements: Thunderbird **140 ESR or newer** · Manifest V3
