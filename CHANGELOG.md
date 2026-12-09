@@ -6,6 +6,13 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Build
+
+- **The build checks the XPI with Thunderbird's webext-linter** (issue 7).
+  `npx grunt` runs the linter on the new XPI; any finding fails the build. It
+  needs a local clone (`WEBEXT_LINTER_PATH`, in the environment or in
+  `.kyklos/.env`) and is skipped without one.
+
 ### Fixed
 
 - **projektXD and another web application on the same host no longer

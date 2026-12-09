@@ -85,6 +85,19 @@ produces:
 - `dist/` — the unpacked extension, ready for temporary loading via `about:debugging`
 - `built/projektXD-<version>.xpi` — installable package
 
+The build then checks the XPI with Thunderbird's
+[webext-linter](https://github.com/thunderbird/webext-linter) (API schemas and
+ATN review policies, via `.kyklos/webext-lint-gate.sh`). Any finding fails the
+build. If the linter itself cannot run (e.g. no network for its daily schema
+download), the build only warns; `WEBEXT_LINT_STRICT=1` makes that fail too.
+Without a linter clone the check is skipped. One-time setup:
+
+```bash
+git clone https://github.com/thunderbird/webext-linter.git
+(cd webext-linter && npm install)
+export WEBEXT_LINTER_PATH=/abs/path/to/webext-linter   # or set it in .kyklos/.env
+```
+
 ### Type-check
 
 ```bash
@@ -123,7 +136,7 @@ src/chrome/
 doc/                           user guides (EN/DE)
 thunderbird/                   docker setup for local testing
 webpack.config.js              bundle configuration (outputs under dist/chrome/)
-Gruntfile.js                   build pipeline: clean → copy → webpack → compress
+Gruntfile.js                   build pipeline: clean → copy → webpack → compress → webext-linter
 ```
 
 ## License

@@ -35,7 +35,7 @@ when the session has expired. See `README.md` for details.
 
 ```bash
 npm install                             # dependencies (mozilla-webext-types via file:../)
-npx grunt                               # build → dist/ (unpacked) + built/*.xpi
+npx grunt                               # build → dist/ (unpacked) + built/*.xpi, then webext-linter (needs WEBEXT_LINTER_PATH, env or .kyklos/.env)
 npx tsc --noEmit -p src/tsconfig.json   # type-check
 docker compose up                       # Thunderbird 140 ESR (noVNC at http://127.0.0.1:8080)
 ```

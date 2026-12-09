@@ -11,12 +11,18 @@
 # The linter extracts the XPI into a folder beside it, so the XPI is reviewed
 # from a temporary copy; its download cache lives in .kyklos/webext-linter-cache.
 #
-# Usage: webext-lint-gate.sh <webext-linter-dir> <xpi-path> <cache-dir>
+# Optional <accepted-checks>: comma-separated IDs of checks with a known,
+# accepted finding (e.g. "experiment-not-allowed"). They are skipped
+# (--checks-skip), so every other check still runs and still fails the gate.
+# The release gate passes none.
+#
+# Usage: webext-lint-gate.sh <webext-linter-dir> <xpi-path> <cache-dir> [<accepted-checks>]
 set -euo pipefail
 
-linter="${1:?usage: webext-lint-gate.sh <webext-linter-dir> <xpi-path> <cache-dir>}"
+linter="${1:?usage: webext-lint-gate.sh <webext-linter-dir> <xpi-path> <cache-dir> [<accepted-checks>]}"
 xpi="${2:?missing xpi path}"
 cache="${3:?missing cache dir}"
+accepted="${4:-}"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -25,7 +31,13 @@ cp "$xpi" "$work/"
 mkdir -p "$cache"
 
 set +e
-(cd "$cache" && node "$linter/verify.js" "$work/$(basename "$xpi")" --report-format json) > "$work/report.json"
+skip=()
+if [ -n "$accepted" ]; then
+    skip=(--checks-skip "$accepted")
+    echo "webext-linter: skipping accepted check(s): $accepted"
+fi
+
+(cd "$cache" && node "$linter/verify.js" "$work/$(basename "$xpi")" --report-format json "${skip[@]}") > "$work/report.json"
 status=$?
 set -e
 
@@ -37,7 +49,7 @@ fi
 node -e '
 const r = require(process.argv[1]);
 for (const f of r.findings) {
-    console.log(`${String(f.severity || f.verdict || "?").toUpperCase()} ${f.check || f.rule || ""}${f.file ? ` (${f.file})` : ""}: ${f.title || f.message || JSON.stringify(f)}`);
+    console.log(`${String(f.severity || f.verdict || "?").toUpperCase()} ${f.ruleId || f.check || f.rule || ""}${f.file ? ` (${f.file})` : ""}: ${f.title || f.message || JSON.stringify(f)}`);
 }
 const s = r.summary;
 console.log(`webext-linter (${r.meta.schemaBranch}, Thunderbird ${r.meta.applicationVersion}, ${r.meta.checksRun.length} checks): ${s.error} error(s), ${s.hold} hold, ${s.warning} warning(s), ${s.info} info`);
