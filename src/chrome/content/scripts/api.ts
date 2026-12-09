@@ -1,5 +1,12 @@
 import {ThunderbirdBrowser} from 'mozilla-webext-types';
-import {BridgeResponse, EmailMetaMin, OnEmailMsg, OpenMessageMsg} from '../../inc/Types/bridge';
+import {
+    BridgeResponse,
+    EmailMetaMin,
+    EmailPendingMsg,
+    OpenMessageMsg,
+    TakePendingEmailMsg,
+    TakePendingEmailResponse
+} from '../../inc/Types/bridge';
 
 declare const browser: ThunderbirdBrowser;
 
@@ -18,7 +25,6 @@ declare const browser: ThunderbirdBrowser;
  */
 
 const API_VERSION = '1.1.0';
-const BUFFER_MS = 10000;
 
 console.log('projektxd_tb: bridge content script loaded');
 
@@ -28,9 +34,16 @@ const pageWindow: any = window.wrappedJSObject;
 /** Currently registered page callback (a page-compartment function), or null. */
 let registeredCb: any = null;
 
-/** At most one buffered onEmail event, kept for BUFFER_MS if no callback yet. */
-let pendingEvent: { eml: ArrayBuffer; contentType: string; meta: EmailMetaMin } | null = null;
-let pendingTimer: any = 0;
+/**
+ * Delays before asking again while an email waits for the page to sign in,
+ * growing so a page left signed out costs only a few requests. The last delay
+ * repeats until the background drops the email (time-to-live).
+ */
+const RETRY_DELAYS_MS = [3000, 6000, 12000, 30000];
+
+/** Timer of the next retry of {@link fetchPendingEmail}, or 0. */
+let retryTimer: any = 0;
+
 
 /**
  * Create a Promise that lives in the page compartment, driven by async `work`.
@@ -94,16 +107,12 @@ function openComposeImpl(emlBlob: Blob): any {
 }
 
 /**
- * Implementation of `window.projektxd_tb.registerOnEmail(cb)`.
+ * Implementation of `window.projektxd_tb.registerOnEmail(cb)`. Picks up an
+ * email the user sent while the page was still loading or signed out.
  */
 function registerOnEmailImpl(cb: any): void {
     registeredCb = cb;
-
-    if (pendingEvent) {
-        const event = pendingEvent;
-        clearPending();
-        deliver(event.eml, event.contentType, event.meta);
-    }
+    void fetchPendingEmail(0);
 }
 
 /**
@@ -114,11 +123,56 @@ function unregisterOnEmailImpl(): void {
 }
 
 /**
- * Deliver an email to the page callback, or buffer it if none is registered.
+ * Ask the background for the pending email and hand it to the page callback.
+ * The email waits in the background (not here), so it survives page reloads —
+ * e.g. the reload after signing in (issue 11). The background hands it out only
+ * once and only while this page is signed in to projektXD.
+ *
+ * @param {number} attempt number of retries so far (0 = triggered by an event)
+ */
+async function fetchPendingEmail(attempt: number): Promise<void> {
+    if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = 0;
+    }
+
+    if (!registeredCb) {
+        return;
+    }
+
+    let resp: TakePendingEmailResponse | undefined;
+
+    try {
+        const msg: TakePendingEmailMsg = {type: 'takePendingEmail'};
+        resp = await browser.runtime.sendMessage(msg) as TakePendingEmailResponse | undefined;
+    } catch (e) {
+        console.error('projektxd_tb: fetching the pending email failed', e);
+        return;
+    }
+
+    if (resp && resp.email) {
+        deliver(resp.email.eml, resp.email.contentType, resp.email.meta);
+    } else if (resp && resp.waiting) {
+        // An email waits, but the page is not signed in yet. A sign-in inside
+        // the page may not reload it, so ask again later (fallback only; a
+        // reload re-registers and fetches at once). The background drops the
+        // email after its time-to-live, which ends the retries.
+        const delay = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
+
+        retryTimer = setTimeout((): void => {
+            void fetchPendingEmail(attempt + 1);
+        }, delay);
+    }
+}
+
+/**
+ * Deliver an email to the page callback.
  */
 function deliver(eml: ArrayBuffer, contentType: string, meta: EmailMetaMin): void {
     if (!registeredCb) {
-        bufferEvent(eml, contentType, meta);
+        // Unregistered while the email was being fetched; it is gone from the
+        // background already, so there is nothing to keep it for.
+        console.warn('projektxd_tb: onEmail callback was removed, email dropped');
         return;
     }
 
@@ -138,34 +192,13 @@ function deliver(eml: ArrayBuffer, contentType: string, meta: EmailMetaMin): voi
 }
 
 /**
- * Buffer a single onEmail event (dropping any older one) for BUFFER_MS.
- */
-function bufferEvent(eml: ArrayBuffer, contentType: string, meta: EmailMetaMin): void {
-    clearPending();
-    pendingEvent = {eml, contentType, meta};
-    pendingTimer = setTimeout((): void => {
-        pendingEvent = null;
-        pendingTimer = 0;
-    }, BUFFER_MS);
-}
-
-function clearPending(): void {
-    if (pendingTimer) {
-        clearTimeout(pendingTimer);
-        pendingTimer = 0;
-    }
-
-    pendingEvent = null;
-}
-
-/**
- * Receive onEmail deliveries from the background script.
+ * The background announces a newly picked email: fetch it if the page listens.
  */
 browser.runtime.onMessage.addListener((message: object): void => {
-    const msg = message as Partial<OnEmailMsg>;
+    const msg = message as Partial<EmailPendingMsg>;
 
-    if (msg && msg.type === 'onEmail' && msg.eml) {
-        deliver(msg.eml, msg.contentType ?? 'message/rfc822', msg.meta as EmailMetaMin);
+    if (msg && msg.type === 'emailPending') {
+        void fetchPendingEmail(0);
     }
 });
 

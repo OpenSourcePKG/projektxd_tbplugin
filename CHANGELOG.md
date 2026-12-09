@@ -16,6 +16,22 @@ project adheres to [Semantic Versioning](https://semver.org/).
   ...) instead of the whole host. Before, both add-ons injected their scripts
   into each other's tabs and their favicon scripts kept replacing each other's
   icon.
+- **Creating a ticket while signed out no longer loses the email** (issue 11).
+  The first ticket of the day did nothing: the projektXD tab loaded signed out
+  and the add-on signed in only afterwards, so the email went to the sign-in
+  page or was dropped by the reload after the sign-in. The add-on now keeps the
+  email for up to 5 minutes and hands it over once projektXD is signed in and
+  ready — after the automatic sign-in, or after signing in by hand. It signs in
+  before opening (or reloading) the projektXD tab.
+- **A projektXD tab restored at Thunderbird start receives emails again.** It
+  loaded before the add-on's page scripts were active, so it had no
+  `window.projektxd_tb` and the ticket button did nothing until the tab was
+  reloaded by hand. The add-on now signs in (if auto-login is on) and reloads
+  that tab once at start-up.
+- **A URL that names a page works again.** With a URL such as
+  `https://host/projekte/index.html`, sign-in, re-authentication and the ticket
+  hand-over called `.../index.html/backend/main/...` and failed. The backend is
+  now addressed from the instance directory.
 
 ## [2.3.6] — 2026-12-03
 

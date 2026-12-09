@@ -112,19 +112,21 @@ interface ProjektXDTbBridge {
      *
      * Lifecycle: the callback is lost on page reload. Register it
      * early after `DOMContentLoaded`. If the user clicks the button
-     * before projektXD has registered, the add-on buffers ONE event
-     * for up to 10 seconds.
+     * before projektXD has registered, the add-on keeps ONE email for
+     * up to 5 minutes — also across page reloads — and hands it over
+     * as soon as a callback is registered.
      *
      * Precondition: the user must be logged in to projektXD. If not,
-     * the add-on attempts auto-login (when enabled in preferences),
-     * then delivers the event. Otherwise the user gets a notification
-     * asking them to log in.
+     * the add-on attempts auto-login (when enabled in preferences).
+     * Otherwise the user gets a notification asking them to log in;
+     * the email is delivered once the page is signed in. The callback
+     * is never invoked while the page is signed out.
      */
     registerOnEmail(cb: OnEmailCallback): void;
 
     /**
      * Removes the currently registered onEmail callback. Subsequent
-     * button clicks have no effect (or get buffered, see above).
+     * button clicks have no effect (the email is kept, see above).
      */
     unregisterOnEmail(): void;
 }
@@ -189,7 +191,7 @@ async function openInThunderbird(emlBlob: Blob): Promise<void> {
 - **Login state**: for the onEmail flow, the add-on checks the login status before delivering the event and, if configured, performs auto-login first. projektXD does not need to handle the unauthenticated case for this flow.
 - **Open flow**: `openMessage` opens the EML read-only in a new message-display tab (Thunderbird's `messageDisplay.open`, as if opened from disk). Nothing is imported into a folder, so there is no draft to clean up. Replying is left to Thunderbird's native buttons, which populate all header fields correctly.
 - **Deprecated `openCompose`**: the earlier `openCompose` (which imported a Drafts copy and opened a compose window pre-seeded with the original headers) is replaced by `openMessage`. `openCompose` is kept as an alias with the new read-only behavior and logs a deprecation warning; it will be removed once the projektXD page has migrated.
-- **Buffering**: at most ONE pending onEmail event is buffered while the page loads / registers the callback. Older events are discarded.
+- **Pending email**: the add-on keeps at most ONE picked email (in memory, never on disk) until a signed-in projektXD page has registered its callback, for up to 5 minutes. It survives page reloads, such as the one after signing in. A newer click replaces it; it is delivered exactly once.
 
 ## Version
 

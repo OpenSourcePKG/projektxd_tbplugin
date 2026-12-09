@@ -5,7 +5,14 @@ import {ProjektXDOptions} from './inc/Types/projektXDOptions';
 import {ProjektXDApi} from './inc/Api/projektXDApi';
 import {DisplayEml} from './inc/Mail/DisplayEml';
 import {DisplayedEmail} from './inc/Mail/DisplayedEmail';
-import {BridgeResponse, OnEmailMsg, OpenMessageMsg} from './inc/Types/bridge';
+import {PendingEmail} from './inc/Mail/PendingEmail';
+import {
+    BridgeResponse,
+    EmailPendingMsg,
+    OpenMessageMsg,
+    TakePendingEmailMsg,
+    TakePendingEmailResponse
+} from './inc/Types/bridge';
 import {ConfigChangedMsg} from './inc/Types/configChanged';
 import {instanceBase, instancePatterns, isOnInstance} from './inc/Utils/Instance';
 
@@ -71,10 +78,15 @@ async function findInstanceTab(url: string): Promise<number | null> {
 }
 
 /**
- * Resolve once the tab is fully loaded and shows the configured instance. Works
- * both for freshly opened tabs (waits for the "complete" event) and for tabs
- * that are already loaded — e.g. restored on Thunderbird startup, where no
- * navigation event fires anymore.
+ * Upper bound for waiting on a tab to load. A tab that never reaches the
+ * instance — closed meanwhile, or redirected elsewhere (e.g. a single sign-on
+ * page) — must not leave the caller or its tabs.onUpdated listener hanging.
+ */
+const TAB_LOAD_TIMEOUT_MS = 30000;
+
+/**
+ * Resolve once the tab finishes loading the configured instance, or with false
+ * after {@link TAB_LOAD_TIMEOUT_MS}. The listener is always removed.
  *
  * On freshly created tabs "complete" would otherwise already fire for the
  * initial about:blank page, where the extension has no access even with
@@ -82,35 +94,60 @@ async function findInstanceTab(url: string): Promise<number | null> {
  *
  * @param {number} tid
  * @param {string} url the configured instance URL
- * @returns {Promise<void>}
+ * @param {boolean} acceptCurrent also resolve when the tab is ALREADY loaded
+ *     (false right after a reload, whose current state is the old page)
+ * @returns {Promise<boolean>} whether the tab got ready in time
  */
-function whenTabReady(tid: number, url: string): Promise<void> {
-    return new Promise((resolve: () => void): void => {
-        const onUpdated = (updatedId: number, info: any, tab: any): void => {
-            if (updatedId !== tid) {
-                return;
-            }
-            if (info.status !== 'complete') {
-                return;
-            }
-            if (!tab || !isOnInstance(tab.url, url)) {
-                return;
-            }
+function waitForTabLoad(tid: number, url: string, acceptCurrent: boolean): Promise<boolean> {
+    return new Promise((resolve: (ready: boolean) => void): void => {
+        let timer: any = 0;
+
+        const finish = (ready: boolean): void => {
+            clearTimeout(timer);
             browser.tabs.onUpdated.removeListener(onUpdated);
-            resolve();
+            resolve(ready);
         };
+
+        const onUpdated = (updatedId: number, info: any, tab: any): void => {
+            if (updatedId === tid && info.status === 'complete' && tab && isOnInstance(tab.url, url)) {
+                finish(true);
+            }
+        };
+
+        timer = setTimeout((): void => {
+            console.warn(`projektXD: tab ${tid} did not load the instance within ${TAB_LOAD_TIMEOUT_MS} ms`);
+            finish(false);
+        }, TAB_LOAD_TIMEOUT_MS);
 
         browser.tabs.onUpdated.addListener(onUpdated);
 
+        if (!acceptCurrent) {
+            return;
+        }
+
         browser.tabs.get(tid).then((current: any): void => {
             if (current.status === 'complete' && isOnInstance(current.url, url)) {
-                browser.tabs.onUpdated.removeListener(onUpdated);
-                resolve();
+                finish(true);
             }
-        }).catch((e: any): void => {
-            console.error('projektXD: tabs.get failed:', e);
+        }).catch((_e: any): void => {
+            // Expected when the tab was closed meanwhile: it never gets ready.
+            finish(false);
         });
     });
+}
+
+/**
+ * Resolve once the tab is fully loaded and shows the configured instance. Works
+ * both for freshly opened tabs (waits for the "complete" event) and for tabs
+ * that are already loaded — e.g. restored on Thunderbird startup, where no
+ * navigation event fires anymore.
+ *
+ * @param {number} tid
+ * @param {string} url the configured instance URL
+ * @returns {Promise<boolean>} whether the tab got ready in time
+ */
+function whenTabReady(tid: number, url: string): Promise<boolean> {
+    return waitForTabLoad(tid, url, true);
 }
 
 /**
@@ -139,62 +176,116 @@ async function injectAndLogin(tid: number, options: ProjektXDOptions): Promise<v
 }
 
 /**
- * Trigger the auto-login as soon as the tab is fully loaded and shows the
- * configured instance.
+ * Reload a tab and resolve once the reloaded page is fully loaded and shows the
+ * configured instance. Unlike {@link whenTabReady} it ignores the tab's current
+ * "complete" state, which still belongs to the page before the reload.
  *
  * @param {number} tid
- * @param {ProjektXDOptions} options
+ * @param {string} url the configured instance URL
+ * @returns {Promise<boolean>} whether the reloaded tab got ready in time
  */
-function loginWhenReady(tid: number, options: ProjektXDOptions): void {
-    void whenTabReady(tid, options.url).then((): Promise<void> => injectAndLogin(tid, options));
+async function reloadAndWait(tid: number, url: string): Promise<boolean> {
+    const loaded = waitForTabLoad(tid, url, false);
+
+    try {
+        // The MV2 typings declare reload() as void; at runtime it returns a promise.
+        await (browser.tabs.reload(tid) as unknown as Promise<void>);
+    } catch (e) {
+        console.error('projektXD: reloading the projektXD tab failed:', e);
+    }
+
+    return loaded;
 }
 
 /**
  * Ensure a projektXD tab is open, active and loaded. Reuses an existing tab or
- * opens a new one.
+ * opens a new one. Gives up waiting after {@link TAB_LOAD_TIMEOUT_MS}; the tab
+ * id is returned anyway, since the page fetches a pending email on its own once
+ * it is loaded.
  *
  * @param {ProjektXDOptions} options
- * @returns {Promise<number | null>} the ready tab id, or null on failure
+ * @param {boolean} reload reload an existing tab, so it picks up a session that
+ *     was just created in the background
+ * @returns {Promise<number | null>} the tab id, or null if no tab could be opened
  */
-async function ensureProjektXDTab(options: ProjektXDOptions): Promise<number | null> {
-    let tabId = await findInstanceTab(options.url);
+async function ensureProjektXDTab(options: ProjektXDOptions, reload: boolean): Promise<number | null> {
+    const existing = await findInstanceTab(options.url);
 
-    if (tabId !== null) {
-        await browser.tabs.update(tabId, {active: true});
-    } else {
-        const created = await browser.tabs.create({active: true, url: options.url});
+    if (existing !== null) {
+        await browser.tabs.update(existing, {active: true});
 
-        if (!created || !created.id) {
-            return null;
+        if (reload) {
+            await reloadAndWait(existing, options.url);
         }
 
-        tabId = created.id;
+        return existing;
     }
 
-    await whenTabReady(tabId, options.url);
+    const created = await browser.tabs.create({active: true, url: options.url});
 
-    return tabId;
+    if (!created || !created.id) {
+        return null;
+    }
+
+    await whenTabReady(created.id, options.url);
+
+    return created.id;
 }
+
+/**
+ * Bring a projektXD tab restored at Thunderbird start up to date: sign in from
+ * the background (if auto-login is on), then reload the tab once.
+ *
+ * The reload is needed even when no sign-in was necessary: a restored tab loads
+ * before the content scripts are registered, so it has no bridge
+ * (`window.projektxd_tb`) and the page never registers its onEmail callback.
+ * Injecting the bridge later is not enough, because the page feature-detects it
+ * only once at start-up. The caller must have registered the content scripts
+ * before calling this.
+ *
+ * @param {number} tid the restored tab
+ * @param {ProjektXDOptions} options
+ */
+async function refreshRestoredTab(tid: number, options: ProjektXDOptions): Promise<void> {
+    if (!await whenTabReady(tid, options.url)) {
+        return;
+    }
+
+    if (options.autologin && await ensureSession(options) === 'failed') {
+        console.error('projektXD: auto-login for the restored tab failed');
+    }
+
+    if (Debug.is()) {
+        console.log('projektXD::background: reloading restored tab', tid, 'to attach the bridge');
+    }
+
+    await reloadAndWait(tid, options.url);
+}
+
+/** Session state after {@link ensureSession}. */
+type SessionState = 'valid' | 'renewed' | 'failed';
 
 /**
  * Ensure the user is logged in to projektXD. Uses the same init-check /
  * auto-login as the content login flow, but from the background context.
  *
  * @param {ProjektXDOptions} options
- * @returns {Promise<boolean>} whether the session is logged in afterwards
+ * @returns {Promise<SessionState>} `valid` if the session already existed,
+ *     `renewed` if this call signed in, `failed` otherwise
  */
-async function ensureLoggedIn(options: ProjektXDOptions): Promise<boolean> {
+async function ensureSession(options: ProjektXDOptions): Promise<SessionState> {
     const isLoggedIn = await ProjektXDApi.loadInit(options.url);
 
     if (isLoggedIn === true) {
-        return true;
+        return 'valid';
     }
 
-    if (options.autologin && options.username) {
-        return ProjektXDApi.login(options.url, options.username, options.password);
+    if (options.autologin && options.username &&
+        await ProjektXDApi.login(options.url, options.username, options.password)) {
+        return 'renewed';
     }
 
-    return false;
+    return 'failed';
 }
 
 /**
@@ -504,9 +595,40 @@ async function handleOpenMessage(msg: OpenMessageMsg): Promise<BridgeResponse> {
 }
 
 /**
+ * Handle a `takePendingEmail` request from the bridge: hand the pending email
+ * to a projektXD page, but only while it is signed in — a signed-out page would
+ * open a "New ticket" dialog that cannot be saved. Until then the email stays
+ * pending and the bridge asks again (see {@link PendingEmail}).
+ *
+ * @param {any} sender the bridge content script's message sender
+ * @returns {Promise<TakePendingEmailResponse>}
+ */
+async function handleTakePendingEmail(sender: any): Promise<TakePendingEmailResponse> {
+    const options = await new Settings().get();
+
+    // The bridge runs only on the instance; still never hand an email to
+    // anything else, e.g. after the instance URL was changed.
+    if (!options.url || !sender || !sender.tab || !isOnInstance(sender.url, options.url)) {
+        return {};
+    }
+
+    try {
+        const result = await PendingEmail.take(
+            async(): Promise<boolean> => await ProjektXDApi.loadInit(options.url) === true
+        );
+
+        return result.email ? {email: result.email} : {waiting: result.waiting};
+    } catch (e) {
+        console.error('projektXD: taking the pending email failed:', e);
+        return {};
+    }
+}
+
+/**
  * Handle a click on the "projektXD" button in an opened email: read the mail,
- * make sure the projektXD tab is open and logged in, then deliver the EML to
- * the page's registered onEmail callback.
+ * keep it pending, make sure the projektXD tab is open and signed in, then tell
+ * the page. The page fetches the email as soon as it has registered its onEmail
+ * callback and is signed in — even if that is only after a manual sign-in.
  *
  * @param {any} tab the message-display tab from messageDisplayAction.onClicked
  */
@@ -556,34 +678,39 @@ async function handleTicketFromEmail(tab: any): Promise<void> {
         return;
     }
 
-    const tabId = await ensureProjektXDTab(options);
+    // Keep the email in the background until a signed-in projektXD page picks
+    // it up. Pushing it into the page lost it whenever the page was still
+    // signed out or got reloaded by the sign-in (issue 11).
+    try {
+        await PendingEmail.put(email);
+    } catch (e) {
+        console.error('projektXD: could not keep the email for projektXD:', e);
+        return;
+    }
+
+    // Sign in before the tab loads, so the page comes up signed in.
+    const session = await ensureSession(options);
+    const tabId = await ensureProjektXDTab(options, session === 'renewed');
 
     if (tabId === null) {
         console.error('projektXD: could not open projektXD tab');
         return;
     }
 
-    const loggedIn = await ensureLoggedIn(options);
-
-    if (!loggedIn) {
-        // Do not hand the email to a signed-out page: projektXD would open a
-        // "New ticket" dialog that cannot be saved, while the notice asks the
-        // user to sign in and try again.
+    if (session === 'failed') {
+        // The email stays pending: once the user has signed in, the page
+        // fetches it (see handleTakePendingEmail).
         await notify('notifyLoginRequiredTitle', 'notifyLoginRequiredBody');
-        return;
     }
 
-    const message: OnEmailMsg = {
-        type: 'onEmail',
-        eml: email.eml,
-        contentType: email.contentType,
-        meta: email.meta
-    };
+    // A page that already listens fetches the email now; a page that is still
+    // loading fetches it when it registers its onEmail callback.
+    const message: EmailPendingMsg = {type: 'emailPending'};
 
     try {
         await browser.tabs.sendMessage(tabId, message);
-    } catch (e) {
-        console.error('projektXD: delivering onEmail failed:', e);
+    } catch (_e) {
+        // Expected while the bridge is not loaded yet: it fetches on register.
     }
 }
 
@@ -724,7 +851,9 @@ if (typeof browser === 'undefined') {
 
     // @ts-ignore
     browser.runtime.onStartup.addListener(async(): Promise<void> => {
-        void refreshBridge();
+        // Awaited: the restored tab is reloaded below, and that reload must
+        // already get the bridge content script.
+        await refreshBridge();
 
         const options = await reloadConfig();
         // Startup is a safe moment to (re-)apply the launcher URL, so spaces
@@ -737,11 +866,7 @@ if (typeof browser === 'undefined') {
         // registered — inject the favicon into them now (no reload).
         void injectFaviconIntoOpenTabs();
 
-        if (!options.autologin || !options.url) {
-            return;
-        }
-
-        if (!originFromUrl(options.url)) {
+        if (!options.url || !originFromUrl(options.url)) {
             return;
         }
 
@@ -755,9 +880,9 @@ if (typeof browser === 'undefined') {
         }
 
         // Restored tabs are already "complete", so tabs.onUpdated won't fire —
-        // trigger the login here and mark the tab as handled for this visit.
+        // handle the tab here and mark it as handled for this visit.
         loggedInTabs.add(existingTabId);
-        loginWhenReady(existingTabId, options);
+        void refreshRestoredTab(existingTabId, options);
     });
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -780,10 +905,10 @@ if (typeof browser === 'undefined') {
     //    bridge, update the space and bring open tabs in line. Replaces a
     //    storage.onChanged listener, see `inc/Types/configChanged.ts`.
     //  - Bridge → background: openMessage(EML) (or deprecated openCompose) from
-    //    the projektXD page.
+    //    the projektXD page, and takePendingEmail to fetch a picked email.
 
     // @ts-ignore — sendResponse-Signatur in mozilla-webext-types abweichend
-    browser.runtime.onMessage.addListener((message: object, sender: any, sendResponse: (r: BridgeResponse) => void): boolean => {
+    browser.runtime.onMessage.addListener((message: object, sender: any, sendResponse: (r: BridgeResponse | TakePendingEmailResponse) => void): boolean => {
         const config = message as Partial<ConfigChangedMsg>;
 
         if (config && config.type === 'configChanged') {
@@ -793,6 +918,11 @@ if (typeof browser === 'undefined') {
             }
 
             return false;
+        }
+
+        if ((message as Partial<TakePendingEmailMsg>)?.type === 'takePendingEmail') {
+            void handleTakePendingEmail(sender).then(sendResponse);
+            return true;
         }
 
         const msg = message as Partial<OpenMessageMsg>;

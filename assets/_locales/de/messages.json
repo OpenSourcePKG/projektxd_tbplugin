@@ -87,7 +87,7 @@
     "message": "Nicht bei projektXD angemeldet"
   },
   "notifyLoginRequiredBody": {
-    "message": "Bitte in projektXD anmelden und es erneut versuchen."
+    "message": "Bitte in projektXD anmelden. Die E-Mail wird nach der Anmeldung übergeben."
   },
   "optionsSectionEmailTransfer": {
     "message": "E-Mail-Übergabe an projektXD"

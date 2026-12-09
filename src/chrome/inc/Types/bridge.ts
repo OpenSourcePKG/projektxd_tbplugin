@@ -46,14 +46,37 @@ export type OpenMessageMsg = {
 };
 
 /**
- * Message sent from the background to the bridge content script to deliver an
- * email the user picked in Thunderbird (message_display_action button click).
+ * Message sent from the background to the bridge content script: the user
+ * picked an email in Thunderbird (message_display_action button click) and it
+ * waits in the background. A bridge with a registered onEmail callback answers
+ * by fetching it with {@link TakePendingEmailMsg}.
  */
-export type OnEmailMsg = {
-    type: 'onEmail';
-    eml: ArrayBuffer;
-    contentType: string;
-    meta: EmailMetaMin;
+export type EmailPendingMsg = {
+    type: 'emailPending';
+};
+
+/**
+ * Request from the bridge content script to the background: hand over the
+ * pending email, if any. Sent when the page registers its onEmail callback and
+ * on {@link EmailPendingMsg}. Answered with {@link TakePendingEmailResponse}.
+ */
+export type TakePendingEmailMsg = {
+    type: 'takePendingEmail';
+};
+
+/**
+ * Response to {@link TakePendingEmailMsg}. `email` is absent when nothing is
+ * pending, it expired, or the page is not signed in to projektXD yet. In the
+ * last case `waiting` is true: the bridge asks again shortly, because a sign-in
+ * inside the page does not always reload it.
+ */
+export type TakePendingEmailResponse = {
+    waiting?: boolean;
+    email?: {
+        eml: ArrayBuffer;
+        contentType: string;
+        meta: EmailMetaMin;
+    };
 };
 
 /**

@@ -141,9 +141,10 @@ function initThunderbirdIntegration(): void {
 document.addEventListener('DOMContentLoaded', initThunderbirdIntegration);
 ```
 
-> **Buffering:** if the user clicks the button before you register, the add-on
-> buffers **one** event for **10 seconds**. Registering during bootstrap is well
-> within that window. Older events are dropped.
+> **Pending email:** if the user clicks the button before you register — or
+> while signed out — the add-on keeps **one** email for up to **5 minutes**, also
+> across page reloads, and delivers it once your callback is registered and the
+> page is signed in. A newer click replaces it.
 
 ### 2b. Frontend — upload the EML to your backend
 
@@ -269,8 +270,9 @@ invalid EML — always handle the rejection.
    `window.projektxd_tb` is set; `console` shows the bridge version.
 3. Open an email in Thunderbird → click **"Als projektXD-Ticket"** → your
    `onEmail` handler fires; a ticket is created with the `.eml` attached.
-4. Click the button **before** projektXD finished loading → the event is still
-   delivered once you register (within 10 s).
+4. Click the button **before** projektXD finished loading, or while signed
+   out → the email is still delivered once you register and are signed in
+   (within 5 minutes, also after a reload or sign-in).
 5. Click **"In Thunderbird öffnen"** on an `.eml` attachment → the email opens
    read-only in a Thunderbird message tab; Reply / Reply-All / Forward work from
    there with correct fields.

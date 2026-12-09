@@ -1,4 +1,5 @@
 import {JoinUrl} from '../Utils/JoinUrl';
+import {instanceBase} from '../Utils/Instance';
 
 type ProjektXDApiInit = {
     data: {
@@ -19,6 +20,13 @@ type ProjektXDApiLoginResponse = {
 };
 
 export class ProjektXDApi {
+
+    /**
+     * Upper bound for a backend request. Without it a server that never answers
+     * would leave the caller — and everything waiting on it, such as the
+     * pending-email hand-over — hanging forever.
+     */
+    private static readonly REQUEST_TIMEOUT_MS = 10000;
 
     private static readonly JSON_HEADERS: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -43,8 +51,22 @@ export class ProjektXDApi {
         }
     }
 
+    /**
+     * Build a backend endpoint from the configured instance URL. The endpoint
+     * hangs off the instance directory, not the raw URL: a URL that names a
+     * page (".../projekte/index.html") must not end up as
+     * ".../index.html/backend/main/Init", which returns the HTML page.
+     *
+     * @param {string} url the configured instance URL
+     * @param {string} path the backend path, e.g. "backend/main/Init"
+     * @returns {string}
+     */
+    private static endpoint(url: string, path: string): string {
+        return JoinUrl.joinUrl(instanceBase(url) ?? url, path);
+    }
+
     public static async loadInit(url: string): Promise<boolean | null> {
-        const endpoint = JoinUrl.joinUrl(url, 'backend/main/Init');
+        const endpoint = ProjektXDApi.endpoint(url, 'backend/main/Init');
 
         if (!ProjektXDApi.isSecureEndpoint(endpoint)) {
             console.error(`ProjektXDApi.loadInit: refusing an insecure (non-https) endpoint: ${endpoint}`);
@@ -55,6 +77,7 @@ export class ProjektXDApi {
             const response = await fetch(endpoint, {
                 method: 'POST',
                 credentials: 'include',
+                signal: AbortSignal.timeout(ProjektXDApi.REQUEST_TIMEOUT_MS),
                 headers: ProjektXDApi.JSON_HEADERS,
                 body: '{}'
             });
@@ -93,7 +116,7 @@ export class ProjektXDApi {
     }
 
     public static async login(url: string, username: string, password: string): Promise<boolean> {
-        const endpoint = JoinUrl.joinUrl(url, 'backend/main/Login');
+        const endpoint = ProjektXDApi.endpoint(url, 'backend/main/Login');
 
         if (!ProjektXDApi.isSecureEndpoint(endpoint)) {
             console.error(`ProjektXDApi.login: refusing to send credentials over an insecure (non-https) endpoint: ${endpoint}`);
@@ -111,6 +134,7 @@ export class ProjektXDApi {
             const response = await fetch(endpoint, {
                 method: 'POST',
                 credentials: 'include',
+                signal: AbortSignal.timeout(ProjektXDApi.REQUEST_TIMEOUT_MS),
                 headers: ProjektXDApi.JSON_HEADERS,
                 body: JSON.stringify(body)
             });

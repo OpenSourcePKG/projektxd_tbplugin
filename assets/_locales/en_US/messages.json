@@ -87,7 +87,7 @@
     "message": "Not signed in to projektXD"
   },
   "notifyLoginRequiredBody": {
-    "message": "Please sign in to projektXD and try again."
+    "message": "Please sign in to projektXD. The email will be handed over after you sign in."
   },
   "optionsSectionEmailTransfer": {
     "message": "Email transfer to projektXD"
