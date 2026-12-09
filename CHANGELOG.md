@@ -32,6 +32,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
   `https://host/projekte/index.html`, sign-in, re-authentication and the ticket
   hand-over called `.../index.html/backend/main/...` and failed. The backend is
   now addressed from the instance directory.
+- **The projektXD tab icon can no longer freeze a tab** (issue 10). If another
+  add-on also sets the icon of the same page (e.g. an older FindNow add-on on
+  the same host), projektXD leaves that icon alone instead of replacing it
+  again and again. Before, the two add-ons could replace each other's icon
+  endlessly, so the tab hung at full CPU load and showed the wrong icon.
+  Replacing the icon is also rate-limited.
 
 ## [2.3.6] — 2026-12-03
 
