@@ -17,6 +17,26 @@ project adheres to [Semantic Versioning](https://semver.org/).
   into each other's tabs and their favicon scripts kept replacing each other's
   icon.
 
+## [2.3.6] — 2026-12-03
+
+Requirements: Thunderbird **140 ESR or newer** · Manifest V3
+
+### Fixed
+
+- **projektXD and other apps on the same host no longer interfere.** If
+  projektXD shares a host with another application (e.g. `/projektxd/` and
+  `/findnow/`), the add-on now matches tabs by the directory of the configured
+  URL instead of the host alone. Auto-login, the page bridge and the favicon are
+  applied only to the projektXD tab.
+- **Creating a ticket no longer sends the email when sign-in fails.** The add-on
+  shows the sign-in notice and stops, instead of opening a "New ticket" dialog
+  on the signed-out page that could not be saved.
+
+### Changed
+
+- The XPI build is now byte-reproducible: rebuilding the same source yields the
+  same SHA-256 checksum.
+
 ## [2.3.4] — 2026-11-04
 
 Requirements: Thunderbird **140 ESR or newer** · Manifest V3
