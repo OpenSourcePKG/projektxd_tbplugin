@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.3.7] — 2026-12-10
+
+Requirements: Thunderbird **140 ESR or newer** · Manifest V3
+
 ### Build
 
 - **The build checks the XPI with Thunderbird's webext-linter** (issue 7).
